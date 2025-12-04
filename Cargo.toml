@@ -2,6 +2,10 @@
 name = "lynx_eye"
 version = "0.1.0"
 edition = "2024"
+license = "MIT"
+authors = ["ZenYang <yzzting@gmail.com>"]
+repository = "https://github.com/yzzting/LynxEye"
+description = "Lynxeye is a code analysis tool similar to Lizard, built with Rust and tree-sitter. It analyzes code metrics for JavaScript and TypeScript, focusing on function-level static analysis."
 
 [dependencies]
 tree-sitter = "0.25.10"
