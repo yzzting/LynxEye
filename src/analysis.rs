@@ -11,6 +11,8 @@ pub struct FunctionInfo {
     pub end_column: usize,
     pub parameter_count: usize,
     pub nloc: usize,
+    pub token_count: usize,
+    pub ccn: usize,
 }
 
 impl FunctionInfo {
@@ -18,9 +20,11 @@ impl FunctionInfo {
         let start_pos = node.start_position();
         let end_pos = node.end_position();
 
-        // Calculate NLOC at creation time
+        // Calculate metrics at creation time
         let source_lines: Vec<&str> = code.lines().collect();
         let nloc = calculate_nloc(node, &source_lines);
+        let token_count = calculate_token_count(node);
+        let ccn = calculate_ccn(node);
 
         Self {
             name: extract_function_name(node, code),
@@ -31,6 +35,8 @@ impl FunctionInfo {
             end_column: end_pos.column + 1,
             parameter_count: count_parameters(node),
             nloc,
+            token_count,
+            ccn,
         }
     }
 

@@ -33,14 +33,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // For simplicity, output basic function information without complex node lookup
     for function in functions {
-        // Use pre-calculated NLOC
+        // Use pre-calculated metrics
         let nloc = function.nloc;
-
-        // Simplified CCN calculation - base complexity is 1
-        let ccn = 1;
-
-        // Simplified token calculation - estimate based on line count
-        let tokens = nloc * 3; // Simple estimation
+        let tokens = function.token_count;
+        let ccn = function.ccn;
 
         let name = function.name.as_deref().unwrap_or("anonymous");
         let filename = file_path.split('/').last().unwrap_or(file_path);
