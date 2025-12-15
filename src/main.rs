@@ -27,19 +27,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         std::process::exit(1);
     };
 
-    
-      // Create beautiful table with comfy-table
+    // Create beautiful table with comfy-table
     let mut table = Table::new();
     table.set_header(vec!["NLOC", "CCN", "Token", "Param", "Function", "Line", "File"]);
 
     // For simplicity, output basic function information without complex node lookup
     for function in functions {
-        // Simplified NLOC calculation - just count lines in function
-        let nloc = if function.end_line > function.start_line {
-            function.end_line - function.start_line + 1
-        } else {
-            1
-        };
+        // Use pre-calculated NLOC
+        let nloc = function.nloc;
 
         // Simplified CCN calculation - base complexity is 1
         let ccn = 1;

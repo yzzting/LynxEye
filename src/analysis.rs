@@ -10,12 +10,17 @@ pub struct FunctionInfo {
     pub end_line: usize,
     pub end_column: usize,
     pub parameter_count: usize,
+    pub nloc: usize,
 }
 
 impl FunctionInfo {
     pub fn new(node: &tree_sitter::Node, code: &str) -> Self {
         let start_pos = node.start_position();
         let end_pos = node.end_position();
+
+        // Calculate NLOC at creation time
+        let source_lines: Vec<&str> = code.lines().collect();
+        let nloc = calculate_nloc(node, &source_lines);
 
         Self {
             name: extract_function_name(node, code),
@@ -25,6 +30,7 @@ impl FunctionInfo {
             end_line: end_pos.row + 1,
             end_column: end_pos.column + 1,
             parameter_count: count_parameters(node),
+            nloc,
         }
     }
 
