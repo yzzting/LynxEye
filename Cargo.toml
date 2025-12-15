@@ -8,6 +8,7 @@ repository = "https://github.com/yzzting/LynxEye"
 description = "Lynxeye is a code analysis tool similar to Lizard, built with Rust and tree-sitter. It analyzes code metrics for JavaScript and TypeScript, focusing on function-level static analysis."
 
 [dependencies]
+comfy-table = "7.2.1"
 tree-sitter = "0.25.10"
 tree-sitter-javascript = "0.25.0"
 tree-sitter-typescript = "0.23.2"
