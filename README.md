@@ -51,27 +51,145 @@ lynx_eye src/
 
 ### Output Format
 
-For each function analyzed, Lynx Eye outputs:
+For each function analyzed, Lynx Eye outputs a formatted table:
 
-```
-NLOC CCN token param function@line@file
-80 4 320 3 calculate_total@<15@billing.js>
+```bash
++------+-----+-------+-------+-----------+------+---------+
+| NLOC | CCN | Token | Param | Function  | Line | File    |
++=========================================================+
+| 7    | 2   | 30    | 1     | calculateTotal | 1    | test.js |
+|------+-----+-------+-------+-----------+------+---------+
+| 3    | 1   | 13    | 2     | add       | 14   | test.js |
+| 3    | 1   | 13    | 2     | subtract  | 18   | test.js |
++------+-----+-------+-------+-----------+------+---------+
 ```
 
-Where:
-- `NLOC`: Non-commenting lines of code
-- `CCN`: Cyclomatic complexity number
-- `token`: Number of tokens
-- `param`: Number of parameters
-- `function@line@file`: Function name, starting line, and file location
+## Metrics Explained
+
+### NLOC (Non-commenting Lines of Code)
+
+**What it measures**: The number of lines containing actual code, excluding empty lines and comments.
+
+**How it's calculated**:
+
+- Counts lines within function boundaries
+- Excludes empty lines (`line.trim().is_empty()`)
+- Excludes single-line comments starting with `//`
+- Excludes multi-line comment blocks starting with `/*`
+
+**Example**:
+
+```javascript
+function example(param) {    // NLOC: 0 (comment line)
+    let result = param;      // NLOC: 1 ✅
+    // This is a comment    // NLOC: 0 (comment line)
+    return result;           // NLOC: 1 ✅
+}                           // NLOC: 1 ✅
+// Total NLOC: 3
+```
+
+**Why it matters**: High NLOC indicates large functions that may be harder to understand and maintain. Functions with NLOC > 20 often need refactoring.
+
+### CCN (Cyclomatic Complexity Number)
+
+**What it measures**: The number of independent paths through the code, representing decision complexity.
+
+**How it's calculated**:
+
+- Base complexity: 1
+- +1 for each decision point (branch nodes):
+  - `if` statements
+  - `for`, `while`, `do` loops
+  - `switch` cases
+  - Ternary expressions (`condition ? a : b`)
+  - Logical operators (`&&`, `||`)
+  - `catch` clauses
+
+**Example**:
+
+```javascript
+function example(value) {        // Base CCN: 1
+    if (value > 10) {            // +1 = 2
+        return value * 2;
+    } else if (value < 5) {      // +1 = 3
+        return value / 2;
+    }
+    return value + 1;           // Total CCN: 3
+}
+```
+
+**Why it matters**: CCN > 10 indicates complex code that's hard to test and maintain. Each additional branch increases testing requirements exponentially.
+
+### Token Count
+
+**What it measures**: The number of smallest syntactic units in the code.
+
+**How it's calculated**: Counts all leaf nodes in the tree-sitter syntax tree.
+
+**Example breakdown**:
+
+```javascript
+function add(a, b) { return a + b; }
+// Tokens: function, add, (, a, ,, b, ), {, return, a, +, b, ;, }
+// Total: 13 tokens
+```
+
+**Why it matters**: High token density (Token/NLOC ratio) can indicate complex expressions and potentially hard-to-read code.
+
+### Parameter Count
+
+**What it measures**: The number of parameters a function accepts.
+
+**How it's calculated**: Counts function parameters, supporting:
+
+- Regular parameters: `function(a, b)`
+- Optional parameters: `function(a?: number)`
+- Rest parameters: `function(...args)`
+- Default parameters: `function(a = 1)`
+
+**Example**:
+
+```javascript
+function example(required, optional = 5, ...rest) { }
+// Parameter count: 3 (required, optional, rest)
+```
+
+**Why it matters**: Functions with many parameters (>3-4) are often doing too much and may benefit from parameter objects or refactoring.
+
+### Line Number
+
+**What it measures**: The starting line number of the function in the source file.
+
+**Why it matters**: Helps locate functions in the codebase for review and debugging.
+
+### Function Name
+
+**What it measures**: The identifier of the function. Shows as "anonymous" for unnamed functions.
+
+**Why it matters**: Identifies specific functions that may need attention or refactoring.
 
 ### Example
 
 ```bash
-$ lynx_eye examples/sample.js
-45 7 180 2 process_data@<23@examples/sample.js
-12 2 48 1 validate_input@<45@examples/sample.js
+$ cargo run demo/test.js
++------+-----+-------+-------+-----------+------+---------+
+| NLOC | CCN | Token | Param | Function  | Line | File    |
++=========================================================+
+| 7    | 2   | 30    | 1     | anonymous | 1    | test.js |
+|------+-----+-------+-------+-----------+------+---------+
+| 3    | 1   | 13    | 2     | anonymous | 9    | test.js |
+|------+-----+-------+-------+-----------+------+---------+
+| 3    | 1   | 13    | 2     | add       | 14   | test.js |
+|------+-----+-------+-------+-----------+------+---------+
+| 3    | 1   | 13    | 2     | subtract  | 18   | test.js |
++------+-----+-------+-------+-----------+------+---------+
 ```
+
+This output shows:
+
+- `calculateTotal` (lines 1-7): NLOC=7, CCN=2 (contains a for loop), 30 tokens, 1 parameter
+- `calculateTax` (lines 9-11): NLOC=3, CCN=1 (simple function), 13 tokens, 2 parameters
+- `add` and `subtract` (lines 14-21): NLOC=3, CCN=1 (simple methods), 13 tokens, 2 parameters each
 
 ## Development
 
@@ -134,6 +252,7 @@ Lynx Eye uses tree-sitter to parse source code into a Concrete Syntax Tree (CST)
 ### Complexity Nodes
 
 The tool counts the following branch nodes for CCN calculation:
+
 - `if_statement`, `for_statement`, `for_in_statement`
 - `while_statement`, `do_statement`
 - `switch_case` (each case)
