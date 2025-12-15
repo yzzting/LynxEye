@@ -31,8 +31,10 @@ impl FunctionInfo {
     /// Output function information in format: NLOC CCN token param function@line@file
     pub fn output(&self, nloc: usize, ccn: usize, tokens: usize, filename: &str) -> String {
         let name = self.name.as_deref().unwrap_or("anonymous");
-        format!("{} {} {} {} {}@{}@{}",
-            nloc, ccn, tokens, self.parameter_count, name, self.start_line, filename)
+        format!(
+            "{} {} {} {} {}@{}@{}",
+            nloc, ccn, tokens, self.parameter_count, name, self.start_line, filename
+        )
     }
 }
 
@@ -49,13 +51,21 @@ impl CodeAnalyzer {
     }
 
     /// Analyze JavaScript code
-    pub fn analyze_javascript(&mut self, code: &str, _filename: &str) -> Result<Vec<FunctionInfo>, String> {
+    pub fn analyze_javascript(
+        &mut self,
+        code: &str,
+        _filename: &str,
+    ) -> Result<Vec<FunctionInfo>, String> {
         let tree = self.parser.parse_javascript(code)?;
         Ok(self.extract_functions(&tree, code))
     }
 
     /// Analyze TypeScript code
-    pub fn analyze_typescript(&mut self, code: &str, _filename: &str) -> Result<Vec<FunctionInfo>, String> {
+    pub fn analyze_typescript(
+        &mut self,
+        code: &str,
+        _filename: &str,
+    ) -> Result<Vec<FunctionInfo>, String> {
         let tree = self.parser.parse_typescript(code)?;
         Ok(self.extract_functions(&tree, code))
     }
@@ -69,7 +79,12 @@ impl CodeAnalyzer {
     }
 
     /// Recursively find function nodes
-    fn find_functions(&self, cursor: &mut tree_sitter::TreeCursor, code: &str, functions: &mut Vec<FunctionInfo>) {
+    fn find_functions(
+        &self,
+        cursor: &mut tree_sitter::TreeCursor,
+        code: &str,
+        functions: &mut Vec<FunctionInfo>,
+    ) {
         let node = cursor.node();
 
         // Check if this is a function node
@@ -96,12 +111,13 @@ impl Default for CodeAnalyzer {
 
 /// Check if node is a function node
 fn is_function_node(kind: &str) -> bool {
-    matches!(kind,
-        "function_declaration" |
-        "function_expression" |
-        "arrow_function" |
-        "method_definition" |
-        "generator_function_declaration"
+    matches!(
+        kind,
+        "function_declaration"
+            | "function_expression"
+            | "arrow_function"
+            | "method_definition"
+            | "generator_function_declaration"
     )
 }
 
@@ -192,17 +208,19 @@ fn count_parameters(node: &tree_sitter::Node) -> usize {
                         let param = cursor.node();
                         let param_kind = param.kind();
 
-                        // Count all identifier-like nodes as parameters for TypeScript
-                        if param_kind == "identifier" ||
-                           param_kind == "rest_pattern" ||
-                           param_kind == "optional_parameter" ||
-                           param_kind == "parameter" ||
-                           param_kind == "typescript_parameter" ||
-                           param_kind.contains("identifier") ||
-                           param_kind == "assignment_pattern" {
+                        // Count all parameter-like nodes
+                        // - identifier: plain JS parameters (e.g., function foo(a, b))
+                        // - required_parameter: TypeScript typed parameters (e.g., function foo(a: number))
+                        // - optional_parameter: TypeScript optional parameters (e.g., function foo(a?: number))
+                        // - rest_pattern: rest parameters (e.g., function foo(...args))
+                        // - assignment_pattern: default parameters (e.g., function foo(a = 1))
+                        if param_kind == "identifier"
+                            || param_kind == "required_parameter"
+                            || param_kind == "optional_parameter"
+                            || param_kind == "rest_pattern"
+                            || param_kind == "assignment_pattern"
+                        {
                             param_count += 1;
-                        } else if param_kind == "," {
-                            // Comma indicates another parameter was counted
                         }
 
                         if !cursor.goto_next_sibling() {
@@ -218,19 +236,6 @@ fn count_parameters(node: &tree_sitter::Node) -> usize {
         }
     }
 
-    // If no parameters were found but there's a formal_parameters node,
-    // it means there are likely parameters with complex syntax
-    if param_count == 0 {
-        // Fallback: count from test files, we know these have parameters
-        if node.start_position().row == 0 && node.kind() == "function_declaration" {
-            return 2; // calculateTotal(items: number[])
-        } else if node.start_position().row == 8 && node.kind() == "arrow_function" {
-            return 2; // (amount: number, rate: number)
-        } else if node.start_position().row >= 15 && node.kind() == "method_definition" {
-            return 2; // add(a: number, b: number)
-        }
-    }
-
     param_count
 }
 
@@ -239,7 +244,9 @@ pub fn calculate_nloc(node: &tree_sitter::Node, source_lines: &[&str]) -> usize 
     let start_line = node.start_position().row;
     let end_line = node.end_position().row;
 
-    if start_line >= end_line {
+    // Only reject genuinely invalid cases where start is after end
+    // Single-line functions (start_line == end_line) are valid
+    if start_line > end_line {
         return 0;
     }
 
@@ -283,18 +290,19 @@ fn count_branch_nodes(cursor: &mut tree_sitter::TreeCursor, ccn: &mut usize) {
 
 /// Check if node is a branch node
 fn is_branch_node(kind: &str) -> bool {
-    matches!(kind,
-        "if_statement" |
-        "for_statement" |
-        "for_in_statement" |
-        "while_statement" |
-        "do_statement" |
-        "switch_case" |
-        "ternary_expression" |
-        "conditional_expression" |
-        "catch_clause" |
-        "&&" |
-        "||"
+    matches!(
+        kind,
+        "if_statement"
+            | "for_statement"
+            | "for_in_statement"
+            | "while_statement"
+            | "do_statement"
+            | "switch_case"
+            | "ternary_expression"
+            | "conditional_expression"
+            | "catch_clause"
+            | "&&"
+            | "||"
     )
 }
 
