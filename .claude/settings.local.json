@@ -10,7 +10,10 @@
       "Bash(cargo clean:*)",
       "Bash(cargo add:*)",
       "Bash(cargo remove:*)",
-      "Bash(cargo doc:*)"
+      "Bash(cargo doc:*)",
+      "Bash(chmod:*)",
+      "Bash(./test_all.sh:*)",
+      "Bash(make test-demos-debug:*)"
     ],
     "deny": [],
     "ask": []
