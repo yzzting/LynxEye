@@ -122,9 +122,13 @@ fn extract_function_name(node: &tree_sitter::Node, code: &str) -> Option<String>
         "function_declaration" => {
             let mut cursor = node.walk();
             if cursor.goto_first_child() {
-                let child = cursor.node();
-                if child.kind() == "identifier" {
-                    return Some(code[child.byte_range()].to_string());
+                // Skip 'function' keyword, go to identifier
+                if cursor.goto_next_sibling() {
+                    let child = cursor.node();
+                    if child.kind() == "identifier" {
+                        let name = code[child.byte_range()].to_string();
+                        return Some(name);
+                    }
                 }
             }
         }
