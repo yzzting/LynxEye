@@ -119,19 +119,42 @@ fn is_function_node(kind: &str) -> bool {
 
 /// Helper function to extract variable name from parent context
 fn extract_variable_name_from_parent(node: &tree_sitter::Node, code: &str) -> Option<String> {
+    // Go up through the tree to find the variable declaration
     let mut cursor = node.walk();
-    cursor.goto_parent();
-    let parent = cursor.node();
 
-    // Check if parent is a variable declaration or assignment
-    if matches!(parent.kind(), "variable_declarator" | "assignment_expression") && cursor.goto_first_child() {
-        let child = cursor.node();
-        if child.kind() == "identifier" {
-            return Some(code[child.byte_range()].to_string());
+    // Keep going up until we find a variable_declarator or assignment_expression
+    loop {
+        if !cursor.goto_parent() {
+            break; // No more parent
+        }
+
+        let current = cursor.node();
+        if matches!(current.kind(), "variable_declarator" | "assignment_expression") {
+            // Found the parent that contains the variable name
+            if cursor.goto_first_child() {
+                let child = cursor.node();
+                if child.kind() == "identifier" {
+                    let var_name = code[child.byte_range()].to_string();
+                    // Add type indicator for clarity
+                    let type_indicator = if node.kind() == "arrow_function" {
+                        " (arrow)"
+                    } else if node.kind() == "function_expression" {
+                        " (func)"
+                    } else {
+                        ""
+                    };
+                    return Some(format!("{}{}", var_name, type_indicator));
+                }
+            }
+        } else if current.kind() == "program" {
+            // Reached the top level, stop searching
+            break;
         }
     }
+
     None
 }
+
 
 /// Extract function name
 fn extract_function_name(node: &tree_sitter::Node, code: &str) -> Option<String> {
