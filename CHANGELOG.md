@@ -65,15 +65,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Technical Details
 
-- Built with Rust 2021 edition
+- Built with Rust 2024 edition
 - Uses tree-sitter v0.25.10 for parsing
 - Supports tree-sitter-javascript v0.25.0
 - Supports tree-sitter-typescript v0.23.2
 - MIT licensed
-- Minimum Supported Rust Version (MSRV): 1.70.0
+- Tested with latest stable Rust version
 
-### Compatibility Notes
+### CI/CD Strategy
 
-- **GitHub Actions Support**: Code is compatible with Rust 1.70.0+ for CI/CD compatibility
-- **Method Compatibility**: Uses `map_or()` instead of `is_none_or()`/`is_some_and()` for MSRV compatibility
-- **Clippy Compatibility**: Allows `clippy::unnecessary_map_or` warnings to prevent conflicts between new Rust versions and MSRV
+- **GitHub Actions**: Tests against latest stable Rust for reliability
+- **Code Quality**: Uses modern Rust features and idioms
+- **Clippy**: Enforces code quality with strict warnings

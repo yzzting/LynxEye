@@ -138,20 +138,17 @@ fn main() {
     }
 
     // Filter functions based on thresholds
-    // COMPATIBILITY NOTE: Using map_or() instead of is_none_or() for Rust 1.70.0 compatibility
-    // is_none_or() was added in Rust 1.80.0, so we use map_or(true, ...) as fallback
-    // When MSRV >= 1.80.0, this can be simplified using is_none_or()
     let filtered_functions: Vec<_> = all_functions
         .into_iter()
         .filter(|(func, _)| {
-            (cli.min_nloc.map_or(true, |min_nloc| func.nloc >= min_nloc))
-                && (cli.min_ccn.map_or(true, |min_ccn| func.ccn >= min_ccn))
-                && (cli
+            cli.min_nloc.is_none_or(|min_nloc| func.nloc >= min_nloc)
+                && cli.min_ccn.is_none_or(|min_ccn| func.ccn >= min_ccn)
+                && cli
                     .min_params
-                    .map_or(true, |min_params| func.parameter_count >= min_params))
-                && (cli
+                    .is_none_or(|min_params| func.parameter_count >= min_params)
+                && cli
                     .min_score
-                    .map_or(true, |min_score| func.complexity_score >= min_score))
+                    .is_none_or(|min_score| func.complexity_score >= min_score)
         })
         .collect();
 
@@ -175,13 +172,10 @@ fn main() {
 }
 
 fn is_supported_file(path: &Path) -> bool {
-    // COMPATIBILITY NOTE: Using map_or() instead of is_some_and() for Rust 1.70.0 compatibility
-    // is_some_and() was added in Rust 1.80.0, so we use map_or(false, ...) as fallback
-    // When MSRV >= 1.80.0, this can be simplified using is_some_and()
     path
         .extension()
         .and_then(|ext| ext.to_str())
-        .map_or(false, |ext_str| matches!(ext_str, "js" | "ts"))
+        .is_some_and(|ext_str| matches!(ext_str, "js" | "ts"))
 }
 
 fn collect_files(dir: &PathBuf, files: &mut Vec<PathBuf>) {
