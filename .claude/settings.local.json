@@ -15,7 +15,16 @@
       "Bash(./test_all.sh:*)",
       "Bash(make test-demos-debug:*)",
       "Bash(cargo clippy:*)",
-      "Bash(./quick_test.sh)"
+      "Bash(./quick_test.sh)",
+      "Bash(for file in demo/test.ts)",
+      "Bash(do echo:*)",
+      "Bash(done)",
+      "Bash(RUST_BACKTRACE=1 cargo test:*)",
+      "Bash(ls:*)",
+      "Bash(paste:*)",
+      "Bash(bc:*)",
+      "Bash(test:*)",
+      "Bash(rustc:*)"
     ],
     "deny": [],
     "ask": []
