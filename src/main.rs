@@ -1,59 +1,257 @@
+use clap::{Parser, ValueEnum};
+use comfy_table::Table;
+use std::path::PathBuf;
+use std::process;
+
 mod parser;
 mod analysis;
 
 use analysis::CodeAnalyzer;
-use std::env;
-use comfy_table::Table;
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let args: Vec<String> = env::args().collect();
 
-    if args.len() < 2 {
-        eprintln!("Usage: {} <file_path>", args[0]);
-        std::process::exit(1);
+/// Lynx Eye - A code analysis tool for JavaScript and TypeScript
+#[derive(Parser)]
+#[command(name = "lynx_eye")]
+#[command(about = "Analyze code metrics for JavaScript and TypeScript files")]
+#[command(version = env!("CARGO_PKG_VERSION"))]
+#[command(author = env!("CARGO_PKG_AUTHORS"))]
+struct Cli {
+    /// Input files or directories to analyze
+    #[arg(required = true, help = "Files to analyze")]
+    files: Vec<PathBuf>,
+
+    /// Output format
+    #[arg(short, long, value_enum, default_value = "table", help = "Output format")]
+    format: OutputFormat,
+
+    /// Recursively analyze directories
+    #[arg(short, long, help = "Process directories recursively")]
+    recursive: bool,
+
+    /// Only show functions exceeding these thresholds
+    #[arg(long, help = "Show only functions with NLOC >= VALUE")]
+    min_nloc: Option<usize>,
+
+    #[arg(long, help = "Show only functions with CCN >= VALUE")]
+    min_ccn: Option<usize>,
+
+    #[arg(long, help = "Show only functions with parameter count >= VALUE")]
+    min_params: Option<usize>,
+
+    /// Output file (default: stdout)
+    #[arg(short, long, help = "Write output to file")]
+    output: Option<PathBuf>,
+}
+
+#[derive(Clone, ValueEnum)]
+enum OutputFormat {
+    Table,
+    Json,
+    Csv,
+}
+
+fn main() {
+    let cli = Cli::parse();
+
+    // Collect all files to analyze
+    let mut files_to_analyze = Vec::new();
+
+    for path in &cli.files {
+        if path.is_file() {
+            if is_supported_file(path) {
+                files_to_analyze.push(path.clone());
+            } else {
+                eprintln!("Warning: Unsupported file type: {}", path.display());
+            }
+        } else if path.is_dir() {
+            if cli.recursive {
+                collect_files_recursive(path, &mut files_to_analyze);
+            } else {
+                collect_files(path, &mut files_to_analyze);
+            }
+        } else {
+            eprintln!("Error: Path does not exist: {}", path.display());
+            process::exit(1);
+        }
     }
 
-    let file_path = &args[1];
-    let code = std::fs::read_to_string(file_path)?;
+    if files_to_analyze.is_empty() {
+        eprintln!("No supported files found to analyze.");
+        process::exit(1);
+    }
 
+    // Analyze files
+    let mut all_functions = Vec::new();
     let mut analyzer = CodeAnalyzer::new();
 
-    // Determine language type based on file extension
-    let functions = if file_path.ends_with(".js") {
-        analyzer.analyze_javascript(&code, file_path)?
-    } else if file_path.ends_with(".ts") {
-        analyzer.analyze_typescript(&code, file_path)?
-    } else {
-        eprintln!("Unsupported file type. Only .js and .ts files are supported.");
-        std::process::exit(1);
+    for file_path in files_to_analyze {
+        match std::fs::read_to_string(&file_path) {
+            Ok(code) => {
+                let path_str = file_path.to_string_lossy();
+                let functions = if path_str.ends_with(".js") {
+                    match analyzer.analyze_javascript(&code, &path_str) {
+                        Ok(funcs) => funcs,
+                        Err(e) => {
+                            eprintln!("Error analyzing {}: {}", file_path.display(), e);
+                            continue;
+                        }
+                    }
+                } else if path_str.ends_with(".ts") {
+                    match analyzer.analyze_typescript(&code, &path_str) {
+                        Ok(funcs) => funcs,
+                        Err(e) => {
+                            eprintln!("Error analyzing {}: {}", file_path.display(), e);
+                            continue;
+                        }
+                    }
+                } else {
+                    eprintln!("Warning: Skipping unsupported file: {}", file_path.display());
+                    continue;
+                };
+
+                all_functions.extend(functions);
+            }
+            Err(e) => {
+                eprintln!("Error reading file {}: {}", file_path.display(), e);
+                continue;
+            }
+        }
+    }
+
+    // Filter functions based on thresholds
+    let filtered_functions: Vec<_> = all_functions.into_iter()
+        .filter(|f| {
+            if let Some(min_nloc) = cli.min_nloc {
+                if f.nloc < min_nloc {
+                    return false;
+                }
+            }
+            if let Some(min_ccn) = cli.min_ccn {
+                if f.ccn < min_ccn {
+                    return false;
+                }
+            }
+            if let Some(min_params) = cli.min_params {
+                if f.parameter_count < min_params {
+                    return false;
+                }
+            }
+            true
+        })
+        .collect();
+
+    // Generate output
+    let output = match cli.format {
+        OutputFormat::Table => generate_table_output(&filtered_functions),
+        OutputFormat::Json => generate_json_output(&filtered_functions),
+        OutputFormat::Csv => generate_csv_output(&filtered_functions),
     };
 
-    // Create beautiful table with comfy-table
+    // Write output
+    match cli.output {
+        Some(path) => {
+            if let Err(e) = std::fs::write(&path, output) {
+                eprintln!("Error writing to output file {}: {}", path.display(), e);
+                process::exit(1);
+            }
+        }
+        None => print!("{}", output),
+    }
+}
+
+fn is_supported_file(path: &PathBuf) -> bool {
+    if let Some(extension) = path.extension() {
+        if let Some(ext_str) = extension.to_str() {
+            return matches!(ext_str, "js" | "ts");
+        }
+    }
+    false
+}
+
+fn collect_files(dir: &PathBuf, files: &mut Vec<PathBuf>) {
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_file() && is_supported_file(&path) {
+                files.push(path);
+            }
+        }
+    }
+}
+
+fn collect_files_recursive(dir: &PathBuf, files: &mut Vec<PathBuf>) {
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_file() && is_supported_file(&path) {
+                files.push(path);
+            } else if path.is_dir() {
+                collect_files_recursive(&path, files);
+            }
+        }
+    }
+}
+
+fn generate_table_output(functions: &[analysis::FunctionInfo]) -> String {
+    if functions.is_empty() {
+        return "No functions found matching the criteria.\n".to_string();
+    }
+
     let mut table = Table::new();
     table.set_header(vec!["NLOC", "CCN", "Token", "Param", "Function", "Line", "File"]);
 
-    // For simplicity, output basic function information without complex node lookup
     for function in functions {
-        // Use pre-calculated metrics
-        let nloc = function.nloc;
-        let tokens = function.token_count;
-        let ccn = function.ccn;
-
         let name = function.name.as_deref().unwrap_or("anonymous");
-        let filename = file_path.split('/').last().unwrap_or(file_path);
 
-        // Add row with styling
         table.add_row(vec![
-            nloc.to_string(),
-            ccn.to_string(),
-            tokens.to_string(),
+            function.nloc.to_string(),
+            function.ccn.to_string(),
+            function.token_count.to_string(),
             function.parameter_count.to_string(),
             name.to_string(),
             function.start_line.to_string(),
-            filename.to_string(),
+            "N/A".to_string(), // TODO: Extract file name properly
         ]);
     }
 
-    println!("{}", table);
+    format!("{}\n", table)
+}
 
-    Ok(())
+fn generate_json_output(functions: &[analysis::FunctionInfo]) -> String {
+    use serde_json::json;
+
+    let json_array: Vec<_> = functions.iter().map(|f| {
+        json!({
+            "name": f.name.as_deref().unwrap_or("anonymous"),
+            "start_line": f.start_line,
+            "nloc": f.nloc,
+            "ccn": f.ccn,
+            "token_count": f.token_count,
+            "parameter_count": f.parameter_count,
+        })
+    }).collect();
+
+    format!("{}\n", json!(json_array))
+}
+
+fn generate_csv_output(functions: &[analysis::FunctionInfo]) -> String {
+    if functions.is_empty() {
+        return "No functions found matching the criteria.\n".to_string();
+    }
+
+    let mut csv = "NLOC,CCN,Token,Param,Function,Line\n".to_string();
+
+    for function in functions {
+        let name = function.name.as_deref().unwrap_or("anonymous");
+        csv.push_str(&format!(
+            "{},{},{},{},{},{}\n",
+            function.nloc,
+            function.ccn,
+            function.token_count,
+            function.parameter_count,
+            name,
+            function.start_line
+        ));
+    }
+
+    csv
 }
