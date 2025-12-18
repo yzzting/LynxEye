@@ -136,6 +136,41 @@ The tool uses tree-sitter to parse source code into a CST (Concrete Syntax Tree)
 
 **Function Implementation**: `extract_function_name(node, code)`
 
+### Code Complexity Score
+
+**Definition**: A composite score (0-100) that evaluates overall function complexity based on key metrics.
+
+**Rationale**: Traditional metrics are good but don't provide a single, easy-to-understand complexity indicator. The score helps developers quickly identify functions that need attention.
+
+**Formula**: Weighted scoring with normalized metrics
+
+```rust
+Score = 0.5·CCN_norm + 0.3·NLOC_norm + 0.2·Density_norm
+```
+
+**Normalization**:
+
+```rust
+CCN_norm = min(CCN / 15.0, 1.0)        // CCN ≥ 15 = maximum complexity
+NLOC_norm = min(NLOC / 30.0, 1.0)      // 30+ lines = considered large
+Density_norm = min((Token/NLOC) / 8.0, 1.0)  // 8+ tokens per line = dense code
+```
+
+**Score Interpretation**:
+
+- **0-30**: Simple function ✅ - Well structured, easy to understand
+- **30-60**: Moderate complexity ⚠️ - Acceptable but worth reviewing
+- **60-100**: High complexity ❌ - Consider refactoring
+
+**Key Design Decisions**:
+
+1. **CCN has highest weight (50%)** - Decision complexity is most important
+2. **No Parameter Count** - Parameter count alone doesn't indicate complexity (object can be more complex than many simple params)
+3. **Code Density > Raw Token Count** - Tokens per line is more meaningful than total tokens
+4. **Cap at reasonable limits** - Prevents any single metric from dominating
+
+**Function Implementation**: `calculate_complexity_score(nloc, ccn, token_count)`
+
 ## Output Format
 
 The tool outputs a formatted table with the following columns:
