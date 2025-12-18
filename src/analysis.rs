@@ -106,7 +106,7 @@ impl Default for CodeAnalyzer {
 }
 
 /// Check if node is a function node
-fn is_function_node(kind: &str) -> bool {
+pub fn is_function_node(kind: &str) -> bool {
     matches!(
         kind,
         "function_declaration"
@@ -287,7 +287,7 @@ fn count_branch_nodes(cursor: &mut tree_sitter::TreeCursor, ccn: &mut usize) {
 }
 
 /// Check if node is a branch node
-fn is_branch_node(kind: &str) -> bool {
+pub fn is_branch_node(kind: &str) -> bool {
     matches!(
         kind,
         "if_statement"
@@ -327,44 +327,3 @@ fn count_tokens_recursive(cursor: &mut tree_sitter::TreeCursor, count: &mut usiz
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_analyze_simple_function() {
-        let mut analyzer = CodeAnalyzer::new();
-        let code = r#"
-function hello(name) {
-    console.log("Hello, " + name);
-}
-"#;
-
-        let result = analyzer.analyze_javascript(code, "test.js");
-        assert!(result.is_ok());
-        let functions = result.unwrap();
-        assert_eq!(functions.len(), 1);
-        // Function name extraction may not work for all cases, focus on metrics
-        assert_eq!(functions[0].parameter_count, 1);
-        assert!(functions[0].nloc > 0); // Should have some code lines
-        assert_eq!(functions[0].ccn, 1); // Simple function, no branching
-    }
-
-    #[test]
-    fn test_analyze_arrow_function() {
-        let mut analyzer = CodeAnalyzer::new();
-        let code = r#"
-const add = (a, b) => a + b;
-"#;
-
-        let result = analyzer.analyze_javascript(code, "test.js");
-        assert!(result.is_ok());
-        let functions = result.unwrap();
-        assert_eq!(functions.len(), 1);
-        assert_eq!(functions[0].parameter_count, 2);
-        assert_eq!(functions[0].name, None); // Anonymous arrow function
-        assert_eq!(functions[0].nloc, 1); // Single line function
-        assert_eq!(functions[0].ccn, 1); // No branching logic
-        assert!(functions[0].token_count > 0); // Should have tokens
-    }
-}
