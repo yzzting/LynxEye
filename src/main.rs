@@ -108,7 +108,14 @@ fn main() {
                     continue;
                 };
 
-                all_functions.extend(functions);
+                // Store file path with each function for display
+                let file_name = file_path.file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("unknown");
+
+                for func in functions {
+                    all_functions.push((func, file_name.to_string()));
+                }
             }
             Err(e) => {
                 eprintln!("Error reading file {}: {}", file_path.display(), e);
@@ -119,19 +126,19 @@ fn main() {
 
     // Filter functions based on thresholds
     let filtered_functions: Vec<_> = all_functions.into_iter()
-        .filter(|f| {
+        .filter(|(func, _)| {
             if let Some(min_nloc) = cli.min_nloc {
-                if f.nloc < min_nloc {
+                if func.nloc < min_nloc {
                     return false;
                 }
             }
             if let Some(min_ccn) = cli.min_ccn {
-                if f.ccn < min_ccn {
+                if func.ccn < min_ccn {
                     return false;
                 }
             }
             if let Some(min_params) = cli.min_params {
-                if f.parameter_count < min_params {
+                if func.parameter_count < min_params {
                     return false;
                 }
             }
@@ -191,7 +198,7 @@ fn collect_files_recursive(dir: &PathBuf, files: &mut Vec<PathBuf>) {
     }
 }
 
-fn generate_table_output(functions: &[analysis::FunctionInfo]) -> String {
+fn generate_table_output(functions: &[(analysis::FunctionInfo, String)]) -> String {
     if functions.is_empty() {
         return "No functions found matching the criteria.\n".to_string();
     }
@@ -199,7 +206,7 @@ fn generate_table_output(functions: &[analysis::FunctionInfo]) -> String {
     let mut table = Table::new();
     table.set_header(vec!["NLOC", "CCN", "Token", "Param", "Function", "Line", "File"]);
 
-    for function in functions {
+    for (function, file_name) in functions {
         let name = function.name.as_deref().unwrap_or("anonymous");
 
         table.add_row(vec![
@@ -209,17 +216,17 @@ fn generate_table_output(functions: &[analysis::FunctionInfo]) -> String {
             function.parameter_count.to_string(),
             name.to_string(),
             function.start_line.to_string(),
-            "N/A".to_string(), // TODO: Extract file name properly
+            file_name.to_string(),
         ]);
     }
 
     format!("{}\n", table)
 }
 
-fn generate_json_output(functions: &[analysis::FunctionInfo]) -> String {
+fn generate_json_output(functions: &[(analysis::FunctionInfo, String)]) -> String {
     use serde_json::json;
 
-    let json_array: Vec<_> = functions.iter().map(|f| {
+    let json_array: Vec<_> = functions.iter().map(|(f, file_name)| {
         json!({
             "name": f.name.as_deref().unwrap_or("anonymous"),
             "start_line": f.start_line,
@@ -227,29 +234,31 @@ fn generate_json_output(functions: &[analysis::FunctionInfo]) -> String {
             "ccn": f.ccn,
             "token_count": f.token_count,
             "parameter_count": f.parameter_count,
+            "file": file_name,
         })
     }).collect();
 
     format!("{}\n", json!(json_array))
 }
 
-fn generate_csv_output(functions: &[analysis::FunctionInfo]) -> String {
+fn generate_csv_output(functions: &[(analysis::FunctionInfo, String)]) -> String {
     if functions.is_empty() {
         return "No functions found matching the criteria.\n".to_string();
     }
 
-    let mut csv = "NLOC,CCN,Token,Param,Function,Line\n".to_string();
+    let mut csv = "NLOC,CCN,Token,Param,Function,Line,File\n".to_string();
 
-    for function in functions {
+    for (function, file_name) in functions {
         let name = function.name.as_deref().unwrap_or("anonymous");
         csv.push_str(&format!(
-            "{},{},{},{},{},{}\n",
+            "{},{},{},{},{},{},{}\n",
             function.nloc,
             function.ccn,
             function.token_count,
             function.parameter_count,
             name,
-            function.start_line
+            function.start_line,
+            file_name
         ));
     }
 
