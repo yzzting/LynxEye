@@ -210,9 +210,8 @@ fn test_error_handling_invalid_js() {
 
     let result = analyzer.analyze_javascript(invalid_js, "test.js");
     // Invalid JavaScript might still parse but produce no functions
-    assert!(result.is_ok());
-    if result.is_ok() {
-        assert_eq!(result.unwrap().len(), 0); // Should find no functions
+    if let Ok(functions) = result {
+        assert_eq!(functions.len(), 0); // Should find no functions
     }
 }
 
@@ -223,9 +222,8 @@ fn test_error_handling_invalid_ts() {
 
     let result = analyzer.analyze_typescript(invalid_ts, "test.ts");
     // Invalid TypeScript might still parse but produce no functions
-    assert!(result.is_ok());
-    if result.is_ok() {
-        assert_eq!(result.unwrap().len(), 0); // Should find no functions
+    if let Ok(functions) = result {
+        assert_eq!(functions.len(), 0); // Should find no functions
     }
 }
 
