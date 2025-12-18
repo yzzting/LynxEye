@@ -13,7 +13,9 @@
       "Bash(cargo doc:*)",
       "Bash(chmod:*)",
       "Bash(./test_all.sh:*)",
-      "Bash(make test-demos-debug:*)"
+      "Bash(make test-demos-debug:*)",
+      "Bash(cargo clippy:*)",
+      "Bash(./quick_test.sh)"
     ],
     "deny": [],
     "ask": []
