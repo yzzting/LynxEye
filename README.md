@@ -36,33 +36,136 @@ The release binary will be available at `target/release/lynx_eye`.
 
 ## Usage
 
-### Basic Usage
+### Command Line Options
+
+```bash
+# Show help
+lynx_eye --help
+
+# Show version
+lynx_eye --version
+```
+
+### Input Options
 
 ```bash
 # Analyze a single file
-lynx_eye path/to/file.js
+lynx_eye demo/test.js
 
 # Analyze multiple files
-lynx_eye path/to/file1.js path/to/file2.ts
+lynx_eye demo/test.js demo/test.ts src/analysis.rs
 
-# Analyze an entire directory
-lynx_eye src/
+# Analyze an entire directory (non-recursive)
+lynx_eye demo/
+
+# Analyze directory recursively (includes subdirectories)
+lynx_eye --recursive demo/
+lynx_eye -r src/
 ```
 
-### Output Format
+### Output Formats
 
-For each function analyzed, Lynx Eye outputs a formatted table:
+#### Table Format (Default)
 
 ```bash
-+------+-----+-------+-------+-----------+------+---------+
-| NLOC | CCN | Token | Param | Function  | Line | File    |
-+=========================================================+
-| 7    | 2   | 30    | 1     | calculateTotal | 1    | test.js |
-|------+-----+-------+-------+-----------+------+---------+
-| 3    | 1   | 13    | 2     | add       | 14   | test.js |
-| 3    | 1   | 13    | 2     | subtract  | 18   | test.js |
-+------+-----+-------+-------+-----------+------+---------+
+lynx_eye demo/test.js
 ```
+
+Output:
+
+```bash
++------+-----+-------+-------+-------+----------------+------+---------+
+| NLOC | CCN | Token | Param | Score | Function       | Line | File    |
++======================================================================+
+| 7    | 2   | 30    | 1     | 24.4  | calculateTotal | 1    | test.js |
+|------+-----+-------+-------+-------+----------------+------+---------+
+| 3    | 1   | 13    | 2     | 17.2  | anonymous      | 9    | test.js |
+|------+-----+-------+-------+-------+----------------+------+---------+
+| 3    | 1   | 13    | 2     | 17.2  | add            | 14   | test.js |
++------+-----+-------+-------+-------+----------------+------+---------+
+```
+
+#### JSON Format
+
+```bash
+lynx_eye --format json demo/test.js
+```
+
+Output:
+
+```json
+[
+  {
+    "ccn": 2,
+    "complexity_score": 24.4,
+    "file": "test.js",
+    "name": "calculateTotal",
+    "nloc": 7,
+    "parameter_count": 1,
+    "start_line": 1,
+    "token_count": 30
+  }
+]
+```
+
+#### CSV Format
+
+```bash
+lynx_eye --format csv demo/test.js
+```
+
+Output:
+
+```csv
+NLOC,CCN,Token,Param,Score,Function,Line,File
+7,2,30,1,24.4,calculateTotal,1,test.js
+3,1,13,2,17.2,anonymous,9,test.js
+```
+
+### Filtering Functions
+
+Filter functions based on complexity metrics:
+
+```bash
+# Show only functions with complexity score >= 40
+lynx_eye --min-score 40 demo/
+
+# Show only highly complex functions (CCN >= 10)
+lynx_eye --min-ccn 10 demo/
+
+# Show only large functions (NLOC >= 20)
+lynx-eye --min-nloc 20 demo/
+
+# Show functions with many parameters (>= 5)
+lynx_eye --min-params 5 demo/
+
+# Combine multiple filters
+lynx_eye --min-score 50 --min-ccn 5 --min-nloc 20 demo/
+```
+
+### Output to File
+
+Save analysis results to a file:
+
+```bash
+# Save JSON output
+lynx_eye --format json --output analysis.json demo/
+
+# Save CSV output
+lynx_eye --format csv --output analysis.csv demo/
+
+# Save table output
+lynx_eye --output analysis.txt demo/
+```
+
+### File Type Support
+
+Lynx Eye currently supports:
+
+✅ **JavaScript** (`.js` files)
+✅ **TypeScript** (`.ts` files)
+
+Other file types (`.py`, `.html`, `.css`, etc.) are automatically ignored.
 
 ## Metrics Explained
 
@@ -168,28 +271,72 @@ function example(required, optional = 5, ...rest) { }
 
 **Why it matters**: Identifies specific functions that may need attention or refactoring.
 
+### Complexity Score
+
+**What it measures**: A composite score (0-100) that combines NLOC, CCN, and code density into a single complexity metric.
+
+**How it's calculated**:
+
+```javascript
+Score = 0.5·CCN_norm + 0.3·NLOC_norm + 0.2·Density_norm
+```
+
+Where:
+
+- CCN_norm = min(CCN / 15, 1.0) - Normalized cyclomatic complexity (15 = threshold)
+- NLOC_norm = min(NLOC / 30, 1.0) - Normalized lines of code (30 = threshold)
+- Density_norm = min((Token/NLOC) / 8, 1.0) - Normalized token density (8 = high density threshold)
+
+**Example breakdown**:
+
+```javascript
+function simple(x) {           // CCN=1, NLOC=2, Token=8, Density=4.0
+    return x + 1;             // Score: 15.3 (Low complexity)
+}
+
+function complex(data, options) {  // CCN=4, NLOC=15, Token=75, Density=5.0
+    if (!data) return null;        // Score: 48.1 (Moderate complexity)
+
+    for (let i = 0; i < data.length; i++) {
+        if (options.validate && !isValid(data[i])) {
+            throw new Error(`Invalid item at ${i}`);
+        }
+        data[i] = transform(data[i], options.config);
+    }
+    return data;
+}
+```
+
+**Why it matters**:
+
+- **Score < 30**: Simple functions, easy to understand and maintain
+- **Score 30-60**: Moderate complexity, may need review
+- **Score > 60**: Highly complex functions, strong candidates for refactoring
+
+The score prioritizes cyclomatic complexity (50% weight) as the most important factor, followed by code size (30%) and code density (20%). This provides a balanced view that identifies genuinely complex code rather than just large functions.
+
 ### Example
 
 ```bash
 $ cargo run demo/test.js
-+------+-----+-------+-------+-----------+------+---------+
-| NLOC | CCN | Token | Param | Function  | Line | File    |
-+=========================================================+
-| 7    | 2   | 30    | 1     | anonymous | 1    | test.js |
-|------+-----+-------+-------+-----------+------+---------+
-| 3    | 1   | 13    | 2     | anonymous | 9    | test.js |
-|------+-----+-------+-------+-----------+------+---------+
-| 3    | 1   | 13    | 2     | add       | 14   | test.js |
-|------+-----+-------+-------+-----------+------+---------+
-| 3    | 1   | 13    | 2     | subtract  | 18   | test.js |
-+------+-----+-------+-------+-----------+------+---------+
++------+-----+-------+-------+-------+----------------+------+---------+
+| NLOC | CCN | Token | Param | Score | Function       | Line | File    |
++======================================================================+
+| 7    | 2   | 30    | 1     | 24.4  | calculateTotal | 1    | test.js |
+|------+-----+-------+-------+-------+----------------+------+---------+
+| 3    | 1   | 13    | 2     | 17.2  | anonymous      | 9    | test.js |
+|------+-----+-------+-------+-------+----------------+------+---------+
+| 3    | 1   | 13    | 2     | 17.2  | add            | 14   | test.js |
+|------+-----+-------+-------+-------+----------------+------+---------+
+| 3    | 1   | 13    | 2     | 17.2  | subtract       | 18   | test.js |
++------+-----+-------+-------+-------+----------------+------+---------+
 ```
 
 This output shows:
 
-- `calculateTotal` (lines 1-7): NLOC=7, CCN=2 (contains a for loop), 30 tokens, 1 parameter
-- `calculateTax` (lines 9-11): NLOC=3, CCN=1 (simple function), 13 tokens, 2 parameters
-- `add` and `subtract` (lines 14-21): NLOC=3, CCN=1 (simple methods), 13 tokens, 2 parameters each
+- `calculateTotal` (lines 1-7): NLOC=7, CCN=2 (contains a for loop), 30 tokens, 1 parameter, Score=24.4 (low complexity)
+- `calculateTax` (lines 9-11): NLOC=3, CCN=1 (simple function), 13 tokens, 2 parameters, Score=17.2 (very low complexity)
+- `add` and `subtract` (lines 14-21): NLOC=3, CCN=1 (simple methods), 13 tokens, 2 parameters each, Score=17.2 (very low complexity)
 
 ## Development
 
