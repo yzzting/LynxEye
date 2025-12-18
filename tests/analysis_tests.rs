@@ -1,7 +1,7 @@
 // Unit tests for the analysis module
 // These tests focus on testing the core analysis functionality and metric calculations
 
-use lynx_eye::analysis::{is_branch_node, is_function_node, CodeAnalyzer};
+use lynx_eye::analysis::{CodeAnalyzer, is_branch_node, is_function_node};
 
 #[test]
 fn test_analyze_simple_function() {

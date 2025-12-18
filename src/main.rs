@@ -172,8 +172,7 @@ fn main() {
 }
 
 fn is_supported_file(path: &Path) -> bool {
-    path
-        .extension()
+    path.extension()
         .and_then(|ext| ext.to_str())
         .is_some_and(|ext_str| matches!(ext_str, "js" | "ts"))
 }
