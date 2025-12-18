@@ -9,6 +9,7 @@ pub struct FunctionInfo {
     pub nloc: usize,
     pub token_count: usize,
     pub ccn: usize,
+    pub complexity_score: f64,
 }
 
 impl FunctionInfo {
@@ -21,6 +22,7 @@ impl FunctionInfo {
         let nloc = calculate_nloc(node, &source_lines);
         let token_count = calculate_token_count(node);
         let ccn = calculate_ccn(node);
+        let complexity_score = calculate_complexity_score(nloc, ccn, token_count);
 
         Self {
             name: extract_function_name(node, code),
@@ -29,6 +31,7 @@ impl FunctionInfo {
             nloc,
             token_count,
             ccn,
+            complexity_score,
         }
     }
 }
@@ -325,5 +328,36 @@ fn count_tokens_recursive(cursor: &mut tree_sitter::TreeCursor, count: &mut usiz
     } else {
         *count += 1;
     }
+}
+
+/// Calculate complexity score based on normalized metrics
+///
+/// Formula: Score = 0.5·CCN_norm + 0.3·NLOC_norm + 0.2·Density_norm
+/// where:
+/// - CCN_norm = min(CCN / 15.0, 1.0)
+/// - NLOC_norm = min(NLOC / 30.0, 1.0)
+/// - Density_norm = min((Token/NLOC) / 8.0, 1.0)
+///
+/// Score range: 0-100
+/// - 0-30: Simple function ✅
+/// - 30-60: Moderate complexity ⚠️
+/// - 60-100: High complexity ❌
+pub fn calculate_complexity_score(nloc: usize, ccn: usize, token_count: usize) -> f64 {
+    // Handle edge case where NLOC is 0 (shouldn't happen in practice)
+    if nloc == 0 {
+        return 0.0;
+    }
+
+    // Normalize metrics (clamp between 0 and 1)
+    let ccn_norm = (ccn as f64 / 15.0).min(1.0);
+    let nloc_norm = (nloc as f64 / 30.0).min(1.0);
+    let density = token_count as f64 / nloc as f64;
+    let density_norm = (density / 8.0).min(1.0);
+
+    // Calculate weighted score (0-100 scale)
+    let score = (0.5 * ccn_norm + 0.3 * nloc_norm + 0.2 * density_norm) * 100.0;
+
+    // Round to 1 decimal place for readability
+    (score * 10.0).round() / 10.0
 }
 

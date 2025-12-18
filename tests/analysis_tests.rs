@@ -541,3 +541,89 @@ const sub = (a, b) => { return a - b; }"#;
         assert_eq!(func.parameter_count, 2);
     }
 }
+
+#[test]
+fn test_complexity_score_calculation() {
+    use lynx_eye::analysis::calculate_complexity_score;
+
+    // Test simple function (low complexity)
+    let score1 = calculate_complexity_score(3, 1, 10);
+    assert!(score1 < 30.0, "Simple function should have low score");
+
+    // Test moderate function
+    let score2 = calculate_complexity_score(15, 5, 60);
+    assert!(score2 >= 30.0 && score2 < 60.0, "Moderate function should have medium score");
+
+    // Test complex function
+    let score3 = calculate_complexity_score(40, 15, 200);
+    assert!(score3 >= 60.0, "Complex function should have high score");
+    assert!(score3 <= 100.0, "Score should not exceed 100");
+
+    // Test edge cases
+    let score4 = calculate_complexity_score(1, 1, 5);
+    assert!(score4 >= 0.0, "Minimum function should have non-negative score");
+
+    // Test very high metrics (should be capped at 100)
+    let score5 = calculate_complexity_score(100, 50, 500);
+    assert!(score5 <= 100.0, "Very complex function should be capped at 100");
+}
+
+#[test]
+fn test_complexity_score_formula_components() {
+    use lynx_eye::analysis::calculate_complexity_score;
+
+    // Test CCN weighting (most important)
+    let nloc = 10;
+    let token_count = 50;
+
+    let score_low_ccn = calculate_complexity_score(nloc, 1, token_count);
+    let score_high_ccn = calculate_complexity_score(nloc, 15, token_count);
+
+    assert!(score_high_ccn > score_low_ccn, "Higher CCN should result in higher score");
+
+    // Test NLOC weighting
+    let ccn = 5;
+    let token_count = 50;
+
+    let score_low_nloc = calculate_complexity_score(5, ccn, token_count);
+    let score_high_nloc = calculate_complexity_score(30, ccn, token_count);
+
+    assert!(score_high_nloc > score_low_nloc, "Higher NLOC should result in higher score");
+
+    // Test density weighting
+    let nloc = 10;
+    let ccn = 5;
+
+    let score_low_density = calculate_complexity_score(nloc, ccn, 20); // 2 tokens/line
+    let score_high_density = calculate_complexity_score(nloc, ccn, 80); // 8 tokens/line
+
+    assert!(score_high_density > score_low_density, "Higher density should result in higher score");
+}
+
+#[test]
+fn test_complexity_score_in_function_info() {
+    use lynx_eye::{CodeAnalyzer, FunctionInfo};
+
+    let mut analyzer = CodeAnalyzer::new();
+    let code = r#"function complex(x) {
+    if (x > 10) {
+        return x * 2;
+    } else if (x < 5) {
+        return x / 2;
+    }
+    for (let i = 0; i < x; i++) {
+        if (i % 2 === 0) continue;
+    }
+    return x;
+}"#;
+
+    let result = analyzer.analyze_javascript(code, "test.js").unwrap();
+    assert_eq!(result.len(), 1);
+
+    let func = &result[0];
+    assert!(func.complexity_score > 0.0, "Complex function should have positive score");
+    assert!(func.complexity_score <= 100.0, "Score should be capped at 100");
+
+    // Check that score is calculated correctly
+    assert!(func.complexity_score > 30.0, "This complex function should have moderate to high score");
+}

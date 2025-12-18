@@ -37,6 +37,9 @@ struct Cli {
     #[arg(long, help = "Show only functions with parameter count >= VALUE")]
     min_params: Option<usize>,
 
+    #[arg(long, help = "Show only functions with complexity score >= VALUE")]
+    min_score: Option<f64>,
+
     /// Output file (default: stdout)
     #[arg(short, long, help = "Write output to file")]
     output: Option<PathBuf>,
@@ -130,6 +133,7 @@ fn main() {
             (cli.min_nloc.map_or(true, |min_nloc| func.nloc >= min_nloc))
                 && (cli.min_ccn.map_or(true, |min_ccn| func.ccn >= min_ccn))
                 && (cli.min_params.map_or(true, |min_params| func.parameter_count >= min_params))
+                && (cli.min_score.map_or(true, |min_score| func.complexity_score >= min_score))
         })
         .collect();
 
@@ -188,7 +192,7 @@ fn generate_table_output(functions: &[(analysis::FunctionInfo, String)]) -> Stri
     }
 
     let mut table = Table::new();
-    table.set_header(vec!["NLOC", "CCN", "Token", "Param", "Function", "Line", "File"]);
+    table.set_header(vec!["NLOC", "CCN", "Token", "Param", "Score", "Function", "Line", "File"]);
 
     for (function, file_name) in functions {
         let name = function.name.as_deref().unwrap_or("anonymous");
@@ -198,6 +202,7 @@ fn generate_table_output(functions: &[(analysis::FunctionInfo, String)]) -> Stri
             function.ccn.to_string(),
             function.token_count.to_string(),
             function.parameter_count.to_string(),
+            format!("{:.1}", function.complexity_score),
             name.to_string(),
             function.start_line.to_string(),
             file_name.to_string(),
@@ -218,6 +223,7 @@ fn generate_json_output(functions: &[(analysis::FunctionInfo, String)]) -> Strin
             "ccn": f.ccn,
             "token_count": f.token_count,
             "parameter_count": f.parameter_count,
+            "complexity_score": f.complexity_score,
             "file": file_name,
         })
     }).collect();
@@ -230,16 +236,17 @@ fn generate_csv_output(functions: &[(analysis::FunctionInfo, String)]) -> String
         return "No functions found matching the criteria.\n".to_string();
     }
 
-    let mut csv = "NLOC,CCN,Token,Param,Function,Line,File\n".to_string();
+    let mut csv = "NLOC,CCN,Token,Param,Score,Function,Line,File\n".to_string();
 
     for (function, file_name) in functions {
         let name = function.name.as_deref().unwrap_or("anonymous");
         csv.push_str(&format!(
-            "{},{},{},{},{},{},{}\n",
+            "{},{},{},{},{:.1},{},{},{}\n",
             function.nloc,
             function.ccn,
             function.token_count,
             function.parameter_count,
+            function.complexity_score,
             name,
             function.start_line,
             file_name
