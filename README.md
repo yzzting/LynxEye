@@ -415,6 +415,10 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 
 Contributions are welcome! Please feel free to submit a Pull Request. For major changes, please open an issue first to discuss what you would like to change.
 
+### Compatibility Requirements
+
+Please ensure changes maintain compatibility with Rust 1.70.0+. See [COMPATIBILITY.md](COMPATIBILITY.md) for detailed compatibility notes and upgrade guidelines.
+
 ## Acknowledgments
 
 - [tree-sitter](https://tree-sitter.github.io/) - Parser generator tool

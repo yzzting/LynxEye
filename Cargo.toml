@@ -1,7 +1,9 @@
 [package]
 name = "lynx_eye"
 version = "0.1.0"
-edition = "2024"
+# Note: Changed from "2024" to "2021" for Rust 1.70.0 compatibility in GitHub Actions
+# When MSRV is upgraded past 1.80.0, can consider upgrading back to "2024" edition
+edition = "2021"
 license = "MIT"
 authors = ["ZenYang <yzzting@gmail.com>"]
 repository = "https://github.com/yzzting/LynxEye"

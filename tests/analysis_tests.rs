@@ -1,7 +1,7 @@
 // Unit tests for the analysis module
 // These tests focus on testing the core analysis functionality and metric calculations
 
-use lynx_eye::analysis::{CodeAnalyzer, is_branch_node, is_function_node};
+use lynx_eye::analysis::{is_branch_node, is_function_node, CodeAnalyzer};
 
 #[test]
 fn test_analyze_simple_function() {
@@ -147,9 +147,13 @@ class Calculator {
 
     // Check that we found the expected methods
     // Regular methods should have names, but getters might not be captured correctly
+    // COMPATIBILITY NOTE: Using map_or() instead of is_some_and() for Rust 1.70.0 compatibility
+    // is_some_and() was added in Rust 1.80.0, so we use map_or(false, ...) as fallback
+    // When MSRV >= 1.80.0, this can be simplified using is_some_and()
+    #[allow(clippy::unnecessary_map_or)]
     let add_method = functions
         .iter()
-        .find(|f| f.name.as_ref().is_some_and(|n| n.contains("add")));
+        .find(|f| f.name.as_ref().map_or(false, |n| n.contains("add")));
     assert!(add_method.is_some(), "Should find 'add' method");
 
     // At least one function should have a name

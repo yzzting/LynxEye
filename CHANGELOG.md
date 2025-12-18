@@ -70,3 +70,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Supports tree-sitter-javascript v0.25.0
 - Supports tree-sitter-typescript v0.23.2
 - MIT licensed
+- Minimum Supported Rust Version (MSRV): 1.70.0
+
+### Compatibility Notes
+
+- **GitHub Actions Support**: Code is compatible with Rust 1.70.0+ for CI/CD compatibility
+- **Method Compatibility**: Uses `map_or()` instead of `is_none_or()`/`is_some_and()` for MSRV compatibility
+- **Clippy Compatibility**: Allows `clippy::unnecessary_map_or` warnings to prevent conflicts between new Rust versions and MSRV
