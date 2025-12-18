@@ -24,7 +24,8 @@
       "Bash(paste:*)",
       "Bash(bc:*)",
       "Bash(test:*)",
-      "Bash(rustc:*)"
+      "Bash(rustc:*)",
+      "Bash(cargo fmt:*)"
     ],
     "deny": [],
     "ask": []

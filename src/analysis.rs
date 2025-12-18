@@ -132,7 +132,10 @@ fn extract_variable_name_from_parent(node: &tree_sitter::Node, code: &str) -> Op
         }
 
         let current = cursor.node();
-        if matches!(current.kind(), "variable_declarator" | "assignment_expression") {
+        if matches!(
+            current.kind(),
+            "variable_declarator" | "assignment_expression"
+        ) {
             // Found the parent that contains the variable name
             if cursor.goto_first_child() {
                 let child = cursor.node();
@@ -157,7 +160,6 @@ fn extract_variable_name_from_parent(node: &tree_sitter::Node, code: &str) -> Op
 
     None
 }
-
 
 /// Extract function name
 fn extract_function_name(node: &tree_sitter::Node, code: &str) -> Option<String> {
@@ -360,4 +362,3 @@ pub fn calculate_complexity_score(nloc: usize, ccn: usize, token_count: usize) -
     // Round to 1 decimal place for readability
     (score * 10.0).round() / 10.0
 }
-

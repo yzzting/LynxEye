@@ -8,7 +8,7 @@ use std::process::Command;
 // Helper function to run the CLI with a file and capture output
 fn run_cli_with_file(file_path: &str) -> Result<String, Box<dyn std::error::Error>> {
     let output = Command::new("cargo")
-        .args(&["run", "--quiet", "--", file_path])
+        .args(["run", "--quiet", "--", file_path])
         .current_dir(env!("CARGO_MANIFEST_DIR")) // Ensure we're in the right directory
         .output()?;
 
@@ -20,7 +20,8 @@ fn run_cli_with_file(file_path: &str) -> Result<String, Box<dyn std::error::Erro
             output.status.code().unwrap_or(-1),
             stderr,
             stdout
-        ).into());
+        )
+        .into());
     }
 
     Ok(String::from_utf8(output.stdout)?)
@@ -105,7 +106,7 @@ class Calculator {
 
     // Should contain expected metrics in output
     assert!(output.contains("calculateTotal"));
-    assert!(output.contains("add"));  // Class method should be detected
+    assert!(output.contains("add")); // Class method should be detected
     assert!(output.contains(filename));
 
     cleanup_test_file(filename);
@@ -121,7 +122,11 @@ fn test_cli_demo_files() {
             let result = run_cli_with_file(demo_file);
 
             // Should successfully process demo files
-            assert!(result.is_ok(), "Should successfully process demo file: {}", demo_file);
+            assert!(
+                result.is_ok(),
+                "Should successfully process demo file: {}",
+                demo_file
+            );
 
             let output = result.unwrap();
 

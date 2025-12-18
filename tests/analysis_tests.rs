@@ -1,7 +1,7 @@
 // Unit tests for the analysis module
 // These tests focus on testing the core analysis functionality and metric calculations
 
-use lynx_eye::analysis::{CodeAnalyzer, is_function_node, is_branch_node};
+use lynx_eye::analysis::{CodeAnalyzer, is_branch_node, is_function_node};
 
 #[test]
 fn test_analyze_simple_function() {
@@ -147,7 +147,9 @@ class Calculator {
 
     // Check that we found the expected methods
     // Regular methods should have names, but getters might not be captured correctly
-    let add_method = functions.iter().find(|f| f.name.as_ref().map_or(false, |n| n.contains("add")));
+    let add_method = functions
+        .iter()
+        .find(|f| f.name.as_ref().is_some_and(|n| n.contains("add")));
     assert!(add_method.is_some(), "Should find 'add' method");
 
     // At least one function should have a name
@@ -404,24 +406,32 @@ fn test_is_function_node() {
         "function_expression",
         "arrow_function",
         "method_definition",
-        "generator_function_declaration"
+        "generator_function_declaration",
     ];
 
     let non_function_types = [
         "identifier",
         "call_expression",
         "return_statement",
-        "if_statement"
+        "if_statement",
     ];
 
     // Test that all expected function types are detected
     for func_type in &function_types {
-        assert!(is_function_node(func_type), "Expected {} to be a function node", func_type);
+        assert!(
+            is_function_node(func_type),
+            "Expected {} to be a function node",
+            func_type
+        );
     }
 
     // Test that non-function types are not detected
     for non_func_type in &non_function_types {
-        assert!(!is_function_node(non_func_type), "Expected {} to NOT be a function node", non_func_type);
+        assert!(
+            !is_function_node(non_func_type),
+            "Expected {} to NOT be a function node",
+            non_func_type
+        );
     }
 }
 
@@ -439,7 +449,7 @@ fn test_is_branch_node() {
         "conditional_expression",
         "catch_clause",
         "&&",
-        "||"
+        "||",
     ];
 
     let non_branch_types = [
@@ -447,17 +457,25 @@ fn test_is_branch_node() {
         "identifier",
         "number",
         "string",
-        "function_declaration"
+        "function_declaration",
     ];
 
     // Test that all expected branch types are detected
     for branch_type in &branch_types {
-        assert!(is_branch_node(branch_type), "Expected {} to be a branch node", branch_type);
+        assert!(
+            is_branch_node(branch_type),
+            "Expected {} to be a branch node",
+            branch_type
+        );
     }
 
     // Test that non-branch types are not detected
     for non_branch_type in &non_branch_types {
-        assert!(!is_branch_node(non_branch_type), "Expected {} to NOT be a branch node", non_branch_type);
+        assert!(
+            !is_branch_node(non_branch_type),
+            "Expected {} to NOT be a branch node",
+            non_branch_type
+        );
     }
 }
 
@@ -552,7 +570,10 @@ fn test_complexity_score_calculation() {
 
     // Test moderate function
     let score2 = calculate_complexity_score(15, 5, 60);
-    assert!(score2 >= 30.0 && score2 < 60.0, "Moderate function should have medium score");
+    assert!(
+        (30.0..60.0).contains(&score2),
+        "Moderate function should have medium score"
+    );
 
     // Test complex function
     let score3 = calculate_complexity_score(40, 15, 200);
@@ -561,11 +582,17 @@ fn test_complexity_score_calculation() {
 
     // Test edge cases
     let score4 = calculate_complexity_score(1, 1, 5);
-    assert!(score4 >= 0.0, "Minimum function should have non-negative score");
+    assert!(
+        score4 >= 0.0,
+        "Minimum function should have non-negative score"
+    );
 
     // Test very high metrics (should be capped at 100)
     let score5 = calculate_complexity_score(100, 50, 500);
-    assert!(score5 <= 100.0, "Very complex function should be capped at 100");
+    assert!(
+        score5 <= 100.0,
+        "Very complex function should be capped at 100"
+    );
 }
 
 #[test]
@@ -579,7 +606,10 @@ fn test_complexity_score_formula_components() {
     let score_low_ccn = calculate_complexity_score(nloc, 1, token_count);
     let score_high_ccn = calculate_complexity_score(nloc, 15, token_count);
 
-    assert!(score_high_ccn > score_low_ccn, "Higher CCN should result in higher score");
+    assert!(
+        score_high_ccn > score_low_ccn,
+        "Higher CCN should result in higher score"
+    );
 
     // Test NLOC weighting
     let ccn = 5;
@@ -588,7 +618,10 @@ fn test_complexity_score_formula_components() {
     let score_low_nloc = calculate_complexity_score(5, ccn, token_count);
     let score_high_nloc = calculate_complexity_score(30, ccn, token_count);
 
-    assert!(score_high_nloc > score_low_nloc, "Higher NLOC should result in higher score");
+    assert!(
+        score_high_nloc > score_low_nloc,
+        "Higher NLOC should result in higher score"
+    );
 
     // Test density weighting
     let nloc = 10;
@@ -597,12 +630,15 @@ fn test_complexity_score_formula_components() {
     let score_low_density = calculate_complexity_score(nloc, ccn, 20); // 2 tokens/line
     let score_high_density = calculate_complexity_score(nloc, ccn, 80); // 8 tokens/line
 
-    assert!(score_high_density > score_low_density, "Higher density should result in higher score");
+    assert!(
+        score_high_density > score_low_density,
+        "Higher density should result in higher score"
+    );
 }
 
 #[test]
 fn test_complexity_score_in_function_info() {
-    use lynx_eye::{CodeAnalyzer};
+    use lynx_eye::CodeAnalyzer;
 
     let mut analyzer = CodeAnalyzer::new();
     let code = r#"function complex(x) {
@@ -621,9 +657,18 @@ fn test_complexity_score_in_function_info() {
     assert_eq!(result.len(), 1);
 
     let func = &result[0];
-    assert!(func.complexity_score > 0.0, "Complex function should have positive score");
-    assert!(func.complexity_score <= 100.0, "Score should be capped at 100");
+    assert!(
+        func.complexity_score > 0.0,
+        "Complex function should have positive score"
+    );
+    assert!(
+        func.complexity_score <= 100.0,
+        "Score should be capped at 100"
+    );
 
     // Check that score is calculated correctly
-    assert!(func.complexity_score > 30.0, "This complex function should have moderate to high score");
+    assert!(
+        func.complexity_score > 30.0,
+        "This complex function should have moderate to high score"
+    );
 }

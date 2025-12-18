@@ -3,8 +3,8 @@ use comfy_table::Table;
 use std::path::{Path, PathBuf};
 use std::process;
 
-mod parser;
 mod analysis;
+mod parser;
 
 use analysis::CodeAnalyzer;
 
@@ -20,7 +20,13 @@ struct Cli {
     files: Vec<PathBuf>,
 
     /// Output format
-    #[arg(short, long, value_enum, default_value = "table", help = "Output format")]
+    #[arg(
+        short,
+        long,
+        value_enum,
+        default_value = "table",
+        help = "Output format"
+    )]
     format: OutputFormat,
 
     /// Recursively analyze directories
@@ -107,12 +113,16 @@ fn main() {
                         }
                     }
                 } else {
-                    eprintln!("Warning: Skipping unsupported file: {}", file_path.display());
+                    eprintln!(
+                        "Warning: Skipping unsupported file: {}",
+                        file_path.display()
+                    );
                     continue;
                 };
 
                 // Store file path with each function for display
-                let file_name = file_path.file_name()
+                let file_name = file_path
+                    .file_name()
                     .and_then(|n| n.to_str())
                     .unwrap_or("unknown");
 
@@ -128,12 +138,17 @@ fn main() {
     }
 
     // Filter functions based on thresholds
-    let filtered_functions: Vec<_> = all_functions.into_iter()
+    let filtered_functions: Vec<_> = all_functions
+        .into_iter()
         .filter(|(func, _)| {
-            (cli.min_nloc.map_or(true, |min_nloc| func.nloc >= min_nloc))
-                && (cli.min_ccn.map_or(true, |min_ccn| func.ccn >= min_ccn))
-                && (cli.min_params.map_or(true, |min_params| func.parameter_count >= min_params))
-                && (cli.min_score.map_or(true, |min_score| func.complexity_score >= min_score))
+            (cli.min_nloc.is_none_or(|min_nloc| func.nloc >= min_nloc))
+                && (cli.min_ccn.is_none_or(|min_ccn| func.ccn >= min_ccn))
+                && (cli
+                    .min_params
+                    .is_none_or(|min_params| func.parameter_count >= min_params))
+                && (cli
+                    .min_score
+                    .is_none_or(|min_score| func.complexity_score >= min_score))
         })
         .collect();
 
@@ -159,7 +174,7 @@ fn main() {
 fn is_supported_file(path: &Path) -> bool {
     path.extension()
         .and_then(|ext| ext.to_str())
-        .map_or(false, |ext_str| matches!(ext_str, "js" | "ts"))
+        .is_some_and(|ext_str| matches!(ext_str, "js" | "ts"))
 }
 
 fn collect_files(dir: &PathBuf, files: &mut Vec<PathBuf>) {
@@ -192,7 +207,9 @@ fn generate_table_output(functions: &[(analysis::FunctionInfo, String)]) -> Stri
     }
 
     let mut table = Table::new();
-    table.set_header(vec!["NLOC", "CCN", "Token", "Param", "Score", "Function", "Line", "File"]);
+    table.set_header(vec![
+        "NLOC", "CCN", "Token", "Param", "Score", "Function", "Line", "File",
+    ]);
 
     for (function, file_name) in functions {
         let name = function.name.as_deref().unwrap_or("anonymous");
@@ -215,18 +232,21 @@ fn generate_table_output(functions: &[(analysis::FunctionInfo, String)]) -> Stri
 fn generate_json_output(functions: &[(analysis::FunctionInfo, String)]) -> String {
     use serde_json::json;
 
-    let json_array: Vec<_> = functions.iter().map(|(f, file_name)| {
-        json!({
-            "name": f.name.as_deref().unwrap_or("anonymous"),
-            "start_line": f.start_line,
-            "nloc": f.nloc,
-            "ccn": f.ccn,
-            "token_count": f.token_count,
-            "parameter_count": f.parameter_count,
-            "complexity_score": f.complexity_score,
-            "file": file_name,
+    let json_array: Vec<_> = functions
+        .iter()
+        .map(|(f, file_name)| {
+            json!({
+                "name": f.name.as_deref().unwrap_or("anonymous"),
+                "start_line": f.start_line,
+                "nloc": f.nloc,
+                "ccn": f.ccn,
+                "token_count": f.token_count,
+                "parameter_count": f.parameter_count,
+                "complexity_score": f.complexity_score,
+                "file": file_name,
+            })
         })
-    }).collect();
+        .collect();
 
     format!("{}\n", json!(json_array))
 }

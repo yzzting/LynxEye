@@ -29,4 +29,6 @@ pub mod analysis;
 pub mod parser;
 
 // Re-export commonly used types and functions for convenience
-pub use analysis::{CodeAnalyzer, FunctionInfo, calculate_complexity_score, is_function_node, is_branch_node};
+pub use analysis::{
+    CodeAnalyzer, FunctionInfo, calculate_complexity_score, is_branch_node, is_function_node,
+};

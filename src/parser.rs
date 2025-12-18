@@ -15,16 +15,22 @@ impl CodeParser {
         Self { parser }
     }
 
-    pub fn parse_code(&mut self, code: &str, language: SupportedLanguage) -> Result<tree_sitter::Tree, String> {
+    pub fn parse_code(
+        &mut self,
+        code: &str,
+        language: SupportedLanguage,
+    ) -> Result<tree_sitter::Tree, String> {
         let lang = match language {
             SupportedLanguage::JavaScript => tree_sitter_javascript::LANGUAGE.into(),
             SupportedLanguage::TypeScript => tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
         };
 
-        self.parser.set_language(&lang)
+        self.parser
+            .set_language(&lang)
             .map_err(|e| format!("Failed to set language: {}", e))?;
 
-        self.parser.parse(code, None)
+        self.parser
+            .parse(code, None)
             .ok_or_else(|| "Failed to parse code".to_string())
     }
 
