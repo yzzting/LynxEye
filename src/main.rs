@@ -1,6 +1,6 @@
 use clap::{Parser, ValueEnum};
 use comfy_table::Table;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process;
 
 mod parser;
@@ -127,22 +127,9 @@ fn main() {
     // Filter functions based on thresholds
     let filtered_functions: Vec<_> = all_functions.into_iter()
         .filter(|(func, _)| {
-            if let Some(min_nloc) = cli.min_nloc {
-                if func.nloc < min_nloc {
-                    return false;
-                }
-            }
-            if let Some(min_ccn) = cli.min_ccn {
-                if func.ccn < min_ccn {
-                    return false;
-                }
-            }
-            if let Some(min_params) = cli.min_params {
-                if func.parameter_count < min_params {
-                    return false;
-                }
-            }
-            true
+            (cli.min_nloc.map_or(true, |min_nloc| func.nloc >= min_nloc))
+                && (cli.min_ccn.map_or(true, |min_ccn| func.ccn >= min_ccn))
+                && (cli.min_params.map_or(true, |min_params| func.parameter_count >= min_params))
         })
         .collect();
 
@@ -165,13 +152,10 @@ fn main() {
     }
 }
 
-fn is_supported_file(path: &PathBuf) -> bool {
-    if let Some(extension) = path.extension() {
-        if let Some(ext_str) = extension.to_str() {
-            return matches!(ext_str, "js" | "ts");
-        }
-    }
-    false
+fn is_supported_file(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .map_or(false, |ext_str| matches!(ext_str, "js" | "ts"))
 }
 
 fn collect_files(dir: &PathBuf, files: &mut Vec<PathBuf>) {
