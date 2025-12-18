@@ -141,7 +141,6 @@ fn main() {
     // COMPATIBILITY NOTE: Using map_or() instead of is_none_or() for Rust 1.70.0 compatibility
     // is_none_or() was added in Rust 1.80.0, so we use map_or(true, ...) as fallback
     // When MSRV >= 1.80.0, this can be simplified using is_none_or()
-    #[allow(clippy::unnecessary_map_or)]
     let filtered_functions: Vec<_> = all_functions
         .into_iter()
         .filter(|(func, _)| {
@@ -179,12 +178,10 @@ fn is_supported_file(path: &Path) -> bool {
     // COMPATIBILITY NOTE: Using map_or() instead of is_some_and() for Rust 1.70.0 compatibility
     // is_some_and() was added in Rust 1.80.0, so we use map_or(false, ...) as fallback
     // When MSRV >= 1.80.0, this can be simplified using is_some_and()
-    #[allow(clippy::unnecessary_map_or)]
-    let result = path
+    path
         .extension()
         .and_then(|ext| ext.to_str())
-        .map_or(false, |ext_str| matches!(ext_str, "js" | "ts"));
-    result
+        .map_or(false, |ext_str| matches!(ext_str, "js" | "ts"))
 }
 
 fn collect_files(dir: &PathBuf, files: &mut Vec<PathBuf>) {

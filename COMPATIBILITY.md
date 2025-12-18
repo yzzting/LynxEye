@@ -43,13 +43,34 @@ The following Rust methods are NOT available in Rust 1.70.0 (added in 1.80.0):
 
 ### Clippy Compatibility
 
-To prevent conflicts between newer Rust versions' clippy recommendations and MSRV requirements, the following attributes are used:
+**Strategy**: Skip clippy checks for Rust 1.70.0 in CI/CD
 
-```rust
-#[allow(clippy::unnecessary_map_or)]
+Some clippy lints (like `clippy::unnecessary_map_or`) don't exist in Rust 1.70.0 but exist in newer versions. To handle this:
+
+1. **GitHub Actions**: Clippy is skipped for Rust 1.70.0 but run for newer versions
+2. **No Code Attributes**: We don't use `#[allow(clippy::unnecessary_map_or)]` in code to prevent compatibility issues
+3. **Local Development**: Newer Rust versions will show clippy warnings, which can be ignored or addressed per project preferences
+
+This approach ensures that:
+- Rust 1.70.0 CI builds work without lint-related failures
+- Newer Rust versions still benefit from clippy analysis
+- Code remains clean and compatible across versions
+
+### Cargo.lock Compatibility
+
+**Issue**: Cargo.lock file version incompatibility
+
+Newer Rust versions generate Cargo.lock file version 4, but Rust 1.70.0 only supports earlier versions.
+
+**Solution**: Regenerate compatible lock file in CI
+
+For Rust 1.70.0 builds:
+```bash
+rm -f Cargo.lock
+cargo generate-lockfile --offline
 ```
 
-This allows the use of `map_or()` even when newer Rust versions suggest `is_none_or()` or `is_some_and()`.
+This ensures that each Rust version uses a lock file it can understand while maintaining dependency consistency.
 
 ## Future Migration Path
 

@@ -150,7 +150,6 @@ class Calculator {
     // COMPATIBILITY NOTE: Using map_or() instead of is_some_and() for Rust 1.70.0 compatibility
     // is_some_and() was added in Rust 1.80.0, so we use map_or(false, ...) as fallback
     // When MSRV >= 1.80.0, this can be simplified using is_some_and()
-    #[allow(clippy::unnecessary_map_or)]
     let add_method = functions
         .iter()
         .find(|f| f.name.as_ref().map_or(false, |n| n.contains("add")));
