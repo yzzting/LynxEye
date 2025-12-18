@@ -602,7 +602,7 @@ fn test_complexity_score_formula_components() {
 
 #[test]
 fn test_complexity_score_in_function_info() {
-    use lynx_eye::{CodeAnalyzer, FunctionInfo};
+    use lynx_eye::{CodeAnalyzer};
 
     let mut analyzer = CodeAnalyzer::new();
     let code = r#"function complex(x) {
