@@ -6,6 +6,7 @@ use crate::parser::CodeParser;
 pub struct FunctionInfo {
     pub name: Option<String>,
     pub start_line: usize,
+    pub end_line: usize,
     pub parameter_count: usize,
     pub nloc: usize,
     pub token_count: usize,
@@ -16,6 +17,7 @@ pub struct FunctionInfo {
 impl FunctionInfo {
     pub fn new(node: &tree_sitter::Node, code: &str, config: &dyn LanguageConfig) -> Self {
         let start_pos = node.start_position();
+        let end_pos = node.end_position();
 
         // Calculate metrics at creation time
         let source_lines: Vec<&str> = code.lines().collect();
@@ -27,11 +29,22 @@ impl FunctionInfo {
         Self {
             name: config.extract_function_name(node, code),
             start_line: start_pos.row + 1,
+            end_line: end_pos.row + 1,
             parameter_count: config.count_parameters(node),
             nloc,
             token_count,
             ccn,
             complexity_score,
+        }
+    }
+
+    /// Get display name: function name or line range for anonymous functions
+    pub fn display_name(&self) -> String {
+        if let Some(ref name) = self.name {
+            name.clone()
+        } else {
+            // For anonymous functions, show line range
+            format!("anonymous@L{}-L{}", self.start_line, self.end_line)
         }
     }
 }

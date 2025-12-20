@@ -59,21 +59,25 @@ enum OutputFormat {
 fn main() {
     let cli = Cli::parse();
 
-    // Collect all files to analyze
-    let mut files_to_analyze = Vec::new();
+    // Collect all files to analyze with their base paths for relative path calculation
+    // (file_path, base_path) - base_path is the input directory/file for relative path display
+    let mut files_to_analyze: Vec<(PathBuf, PathBuf)> = Vec::new();
 
     for path in &cli.files {
         if path.is_file() {
             if is_supported_file(path) {
-                files_to_analyze.push(path.clone());
+                // For single files, use parent directory as base
+                let base = path.parent().unwrap_or(Path::new(".")).to_path_buf();
+                files_to_analyze.push((path.clone(), base));
             } else {
                 eprintln!("Warning: Unsupported file type: {}", path.display());
             }
         } else if path.is_dir() {
+            let base = path.clone();
             if cli.recursive {
-                collect_files_recursive(path, &mut files_to_analyze);
+                collect_files_recursive(path, &base, &mut files_to_analyze);
             } else {
-                collect_files(path, &mut files_to_analyze);
+                collect_files(path, &base, &mut files_to_analyze);
             }
         } else {
             eprintln!("Error: Path does not exist: {}", path.display());
@@ -90,7 +94,7 @@ fn main() {
     let mut all_functions = Vec::new();
     let mut analyzer = CodeAnalyzer::new();
 
-    for file_path in files_to_analyze {
+    for (file_path, base_path) in files_to_analyze {
         match std::fs::read_to_string(&file_path) {
             Ok(code) => {
                 let path_str = file_path.to_string_lossy();
@@ -104,14 +108,15 @@ fn main() {
                     }
                 };
 
-                // Store file path with each function for display
-                let file_name = file_path
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .unwrap_or("unknown");
+                // Calculate relative path for display
+                let display_path = file_path
+                    .strip_prefix(&base_path)
+                    .unwrap_or(&file_path)
+                    .to_string_lossy()
+                    .to_string();
 
                 for func in functions {
-                    all_functions.push((func, file_name.to_string()));
+                    all_functions.push((func, display_path.clone()));
                 }
             }
             Err(e) => {
@@ -161,25 +166,25 @@ fn is_supported_file(path: &Path) -> bool {
         .is_some_and(|ext_str| Language::from_extension(ext_str).is_some())
 }
 
-fn collect_files(dir: &PathBuf, files: &mut Vec<PathBuf>) {
+fn collect_files(dir: &Path, base: &Path, files: &mut Vec<(PathBuf, PathBuf)>) {
     if let Ok(entries) = std::fs::read_dir(dir) {
         for entry in entries.flatten() {
             let path = entry.path();
             if path.is_file() && is_supported_file(&path) {
-                files.push(path);
+                files.push((path, base.to_path_buf()));
             }
         }
     }
 }
 
-fn collect_files_recursive(dir: &PathBuf, files: &mut Vec<PathBuf>) {
+fn collect_files_recursive(dir: &Path, base: &Path, files: &mut Vec<(PathBuf, PathBuf)>) {
     if let Ok(entries) = std::fs::read_dir(dir) {
         for entry in entries.flatten() {
             let path = entry.path();
             if path.is_file() && is_supported_file(&path) {
-                files.push(path);
+                files.push((path, base.to_path_buf()));
             } else if path.is_dir() {
-                collect_files_recursive(&path, files);
+                collect_files_recursive(&path, base, files);
             }
         }
     }
@@ -196,15 +201,13 @@ fn generate_table_output(functions: &[(FunctionInfo, String)]) -> String {
     ]);
 
     for (function, file_name) in functions {
-        let name = function.name.as_deref().unwrap_or("anonymous");
-
         table.add_row(vec![
             function.nloc.to_string(),
             function.ccn.to_string(),
             function.token_count.to_string(),
             function.parameter_count.to_string(),
             format!("{:.1}", function.complexity_score),
-            name.to_string(),
+            function.display_name(),
             function.start_line.to_string(),
             file_name.to_string(),
         ]);
@@ -220,7 +223,7 @@ fn generate_json_output(functions: &[(FunctionInfo, String)]) -> String {
         .iter()
         .map(|(f, file_name)| {
             json!({
-                "name": f.name.as_deref().unwrap_or("anonymous"),
+                "name": f.display_name(),
                 "start_line": f.start_line,
                 "nloc": f.nloc,
                 "ccn": f.ccn,
@@ -228,6 +231,7 @@ fn generate_json_output(functions: &[(FunctionInfo, String)]) -> String {
                 "parameter_count": f.parameter_count,
                 "complexity_score": f.complexity_score,
                 "file": file_name,
+                "is_anonymous": f.name.is_none(),
             })
         })
         .collect();
@@ -243,9 +247,10 @@ fn generate_csv_output(functions: &[(FunctionInfo, String)]) -> String {
     let mut csv = "NLOC,CCN,Token,Param,Score,Function,Line,File\n".to_string();
 
     for (function, file_name) in functions {
-        let name = function.name.as_deref().unwrap_or("anonymous");
+        // Escape quotes in function name for CSV
+        let name = function.display_name().replace('"', "\"\"");
         csv.push_str(&format!(
-            "{},{},{},{},{:.1},{},{},{}\n",
+            "{},{},{},{},{:.1},\"{}\",{},{}\n",
             function.nloc,
             function.ccn,
             function.token_count,

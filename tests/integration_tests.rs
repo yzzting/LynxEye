@@ -71,8 +71,8 @@ const add = (a, b) => a + b;"#;
 
     // Should contain expected metrics in output
     assert!(output.contains("calculateTotal"));
-    // Arrow functions show as "anonymous" in current implementation
-    assert!(output.contains("anonymous"));
+    // Arrow functions now show line range (e.g., anonymous@L9-L9)
+    assert!(output.contains("anonymous@L"));
     assert!(output.contains(filename));
 
     // Should show the table structure

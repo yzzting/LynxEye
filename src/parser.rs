@@ -11,7 +11,7 @@ impl CodeParser {
         Self { parser }
     }
 
-    /// Parse code with the specified language
+    /// Parse code with the specified la nguage
     pub fn parse(&mut self, code: &str, language: Language) -> Result<tree_sitter::Tree, String> {
         let lang = language.tree_sitter_language();
 
