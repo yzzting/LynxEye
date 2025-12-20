@@ -3,6 +3,8 @@ name: CI
 on:
   push:
     branches: [ main, develop ]
+    tags-ignore:
+      - 'v*'  # Don't run CI on version tags (release.yml handles them)
   pull_request:
     branches: [ main ]
 
