@@ -6,9 +6,9 @@ license = "MIT"
 authors = ["ZenYang <yzzting@gmail.com>"]
 repository = "https://github.com/yzzting/LynxEye"
 homepage = "https://github.com/yzzting/LynxEye"
-description = "A code complexity analyzer for JavaScript/TypeScript using tree-sitter. Calculates NLOC, CCN, token count, and complexity scores."
+description = "A code complexity analyzer for JavaScript, TypeScript, and Rust using tree-sitter. Calculates NLOC, CCN, token count, and complexity scores."
 readme = "README.md"
-keywords = ["code-analysis", "complexity", "cyclomatic", "javascript", "typescript"]
+keywords = ["code-analysis", "complexity", "cyclomatic", "static-analysis", "tree-sitter"]
 categories = ["development-tools", "command-line-utilities"]
 exclude = ["demo/", "tests/", ".github/", "*.sh", "*.md", "!README.md"]
 
@@ -19,3 +19,4 @@ serde_json = "1.0"
 tree-sitter = "0.25.10"
 tree-sitter-javascript = "0.25.0"
 tree-sitter-typescript = "0.23.2"
+tree-sitter-rust = "0.24.0"
