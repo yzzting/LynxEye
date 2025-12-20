@@ -1,9 +1,5 @@
+use crate::languages::Language;
 use tree_sitter::Parser;
-
-pub enum SupportedLanguage {
-    JavaScript,
-    TypeScript,
-}
 
 pub struct CodeParser {
     parser: Parser,
@@ -15,15 +11,9 @@ impl CodeParser {
         Self { parser }
     }
 
-    pub fn parse_code(
-        &mut self,
-        code: &str,
-        language: SupportedLanguage,
-    ) -> Result<tree_sitter::Tree, String> {
-        let lang = match language {
-            SupportedLanguage::JavaScript => tree_sitter_javascript::LANGUAGE.into(),
-            SupportedLanguage::TypeScript => tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
-        };
+    /// Parse code with the specified language
+    pub fn parse(&mut self, code: &str, language: Language) -> Result<tree_sitter::Tree, String> {
+        let lang = language.tree_sitter_language();
 
         self.parser
             .set_language(&lang)
@@ -34,12 +24,19 @@ impl CodeParser {
             .ok_or_else(|| "Failed to parse code".to_string())
     }
 
+    /// Parse JavaScript code (convenience method)
     pub fn parse_javascript(&mut self, code: &str) -> Result<tree_sitter::Tree, String> {
-        self.parse_code(code, SupportedLanguage::JavaScript)
+        self.parse(code, Language::JavaScript)
     }
 
+    /// Parse TypeScript code (convenience method)
     pub fn parse_typescript(&mut self, code: &str) -> Result<tree_sitter::Tree, String> {
-        self.parse_code(code, SupportedLanguage::TypeScript)
+        self.parse(code, Language::TypeScript)
+    }
+
+    /// Parse Rust code (convenience method)
+    pub fn parse_rust(&mut self, code: &str) -> Result<tree_sitter::Tree, String> {
+        self.parse(code, Language::Rust)
     }
 }
 
@@ -79,6 +76,22 @@ function hello(name: string): void {
 "#;
 
         let result = parser.parse_typescript(code);
+        assert!(result.is_ok());
+
+        let tree = result.unwrap();
+        assert!(!tree.root_node().has_error());
+    }
+
+    #[test]
+    fn test_parse_rust() {
+        let mut parser = CodeParser::new();
+        let code = r#"
+fn hello(name: &str) {
+    println!("Hello, {}!", name);
+}
+"#;
+
+        let result = parser.parse_rust(code);
         assert!(result.is_ok());
 
         let tree = result.unwrap();

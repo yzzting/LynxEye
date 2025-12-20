@@ -3,15 +3,13 @@ use comfy_table::Table;
 use std::path::{Path, PathBuf};
 use std::process;
 
-mod analysis;
-mod parser;
+// Use the library's modules instead of re-declaring them
+use lynx_eye::{CodeAnalyzer, FunctionInfo, Language};
 
-use analysis::CodeAnalyzer;
-
-/// Lynx Eye - A code analysis tool for JavaScript and TypeScript
+/// Lynx Eye - A code analysis tool for JavaScript, TypeScript, and Rust
 #[derive(Parser)]
 #[command(name = "lynx_eye")]
-#[command(about = "Analyze code metrics for JavaScript and TypeScript files")]
+#[command(about = "Analyze code metrics for JavaScript, TypeScript, and Rust files")]
 #[command(version = env!("CARGO_PKG_VERSION"))]
 #[command(author = env!("CARGO_PKG_AUTHORS"))]
 struct Cli {
@@ -96,28 +94,14 @@ fn main() {
         match std::fs::read_to_string(&file_path) {
             Ok(code) => {
                 let path_str = file_path.to_string_lossy();
-                let functions = if path_str.ends_with(".js") {
-                    match analyzer.analyze_javascript(&code, &path_str) {
-                        Ok(funcs) => funcs,
-                        Err(e) => {
-                            eprintln!("Error analyzing {}: {}", file_path.display(), e);
-                            continue;
-                        }
+
+                // Use the new unified analyze method
+                let functions = match analyzer.analyze(&code, &path_str) {
+                    Ok(funcs) => funcs,
+                    Err(e) => {
+                        eprintln!("Error analyzing {}: {}", file_path.display(), e);
+                        continue;
                     }
-                } else if path_str.ends_with(".ts") {
-                    match analyzer.analyze_typescript(&code, &path_str) {
-                        Ok(funcs) => funcs,
-                        Err(e) => {
-                            eprintln!("Error analyzing {}: {}", file_path.display(), e);
-                            continue;
-                        }
-                    }
-                } else {
-                    eprintln!(
-                        "Warning: Skipping unsupported file: {}",
-                        file_path.display()
-                    );
-                    continue;
                 };
 
                 // Store file path with each function for display
@@ -174,7 +158,7 @@ fn main() {
 fn is_supported_file(path: &Path) -> bool {
     path.extension()
         .and_then(|ext| ext.to_str())
-        .is_some_and(|ext_str| matches!(ext_str, "js" | "ts"))
+        .is_some_and(|ext_str| Language::from_extension(ext_str).is_some())
 }
 
 fn collect_files(dir: &PathBuf, files: &mut Vec<PathBuf>) {
@@ -201,7 +185,7 @@ fn collect_files_recursive(dir: &PathBuf, files: &mut Vec<PathBuf>) {
     }
 }
 
-fn generate_table_output(functions: &[(analysis::FunctionInfo, String)]) -> String {
+fn generate_table_output(functions: &[(FunctionInfo, String)]) -> String {
     if functions.is_empty() {
         return "No functions found matching the criteria.\n".to_string();
     }
@@ -229,7 +213,7 @@ fn generate_table_output(functions: &[(analysis::FunctionInfo, String)]) -> Stri
     format!("{}\n", table)
 }
 
-fn generate_json_output(functions: &[(analysis::FunctionInfo, String)]) -> String {
+fn generate_json_output(functions: &[(FunctionInfo, String)]) -> String {
     use serde_json::json;
 
     let json_array: Vec<_> = functions
@@ -251,7 +235,7 @@ fn generate_json_output(functions: &[(analysis::FunctionInfo, String)]) -> Strin
     format!("{}\n", json!(json_array))
 }
 
-fn generate_csv_output(functions: &[(analysis::FunctionInfo, String)]) -> String {
+fn generate_csv_output(functions: &[(FunctionInfo, String)]) -> String {
     if functions.is_empty() {
         return "No functions found matching the criteria.\n".to_string();
     }
