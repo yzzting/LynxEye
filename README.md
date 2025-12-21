@@ -36,6 +36,12 @@ The release binary will be available at `target/release/lynx_eye`.
 
 ## Usage
 
+### Install
+
+```bash
+cargo install lynx_eye
+```
+
 ### Command Line Options
 
 ```bash
