@@ -257,7 +257,7 @@ dependencies = [
 
 [[package]]
 name = "lynx_eye"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "clap",
  "comfy-table",
