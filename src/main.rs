@@ -44,6 +44,10 @@ struct Cli {
     #[arg(long, help = "Show only functions with complexity score >= VALUE")]
     min_score: Option<f64>,
 
+    /// Skip empty functions (functions with no meaningful code)
+    #[arg(long, help = "Skip empty functions like `constructor() {}`")]
+    skip_empty: bool,
+
     /// Output file (default: stdout)
     #[arg(short, long, help = "Write output to file")]
     output: Option<PathBuf>,
@@ -127,9 +131,15 @@ fn main() {
     }
 
     // Filter functions based on thresholds
-    let filtered_functions: Vec<_> = all_functions
+    let mut filtered_functions: Vec<_> = all_functions
         .into_iter()
         .filter(|(func, _)| {
+            // Skip empty functions if requested
+            // Empty = NLOC <= 1 and token_count <= 6 (just brackets/keywords)
+            if cli.skip_empty && func.nloc <= 1 && func.token_count <= 6 {
+                return false;
+            }
+
             cli.min_nloc.is_none_or(|min_nloc| func.nloc >= min_nloc)
                 && cli.min_ccn.is_none_or(|min_ccn| func.ccn >= min_ccn)
                 && cli
@@ -140,6 +150,13 @@ fn main() {
                     .is_none_or(|min_score| func.complexity_score >= min_score)
         })
         .collect();
+
+    // Sort by complexity score (low to high)
+    filtered_functions.sort_by(|(a, _), (b, _)| {
+        a.complexity_score
+            .partial_cmp(&b.complexity_score)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
 
     // Generate output
     let output = match cli.format {

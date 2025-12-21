@@ -149,10 +149,12 @@ fn extract_variable_name_from_parent(node: &Node, code: &str) -> Option<String> 
 
 /// Extract method name from method_definition
 fn extract_method_name(node: &Node, code: &str) -> Option<String> {
-    let mut cursor = node.walk();
-    if cursor.goto_first_child() {
-        let child = cursor.node();
-        if child.kind() == "property_identifier" {
+    // Traverse all children to find property_identifier
+    // (first child might be accessibility_modifier like 'public', 'private', 'static')
+    for i in 0..node.child_count() {
+        if let Some(child) = node.child(i)
+            && child.kind() == "property_identifier"
+        {
             return Some(code[child.byte_range()].to_string());
         }
     }

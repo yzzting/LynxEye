@@ -279,11 +279,24 @@ fn count_tokens_recursive(cursor: &mut tree_sitter::TreeCursor, count: &mut usiz
     }
 }
 
+/// Check if a function is empty (no meaningful code in body)
+/// Empty functions have NLOC <= 1 and very few tokens (just signature + braces)
+pub fn is_empty_function(nloc: usize, ccn: usize, token_count: usize) -> bool {
+    // Empty function characteristics:
+    // - NLOC <= 1 (only the signature line, or signature + empty body on same line)
+    // - CCN == 1 (base complexity, no branches)
+    // - Token count <= 10 (just function signature tokens like: constructor ( ) { })
+    nloc <= 1 && ccn == 1 && token_count <= 10
+}
+
 /// Calculate complexity score based on normalized metrics
 ///
 /// Formula: Score = 0.5·CCN_norm + 0.3·NLOC_norm + 0.2·Density_norm
+///
+/// Empty functions (no meaningful code) return 0.0 score
 pub fn calculate_complexity_score(nloc: usize, ccn: usize, token_count: usize) -> f64 {
-    if nloc == 0 {
+    // Empty functions get 0 score - they don't need review
+    if nloc == 0 || is_empty_function(nloc, ccn, token_count) {
         return 0.0;
     }
 
