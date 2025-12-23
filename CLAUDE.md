@@ -247,3 +247,225 @@ pub struct FunctionInfo {
 - `ternary_expression` / `conditional_expression`
 - `catch_clause`
 - `&&` and `||` binary expressions
+
+---
+
+## Dynamic Analysis (Runtime Tracing) - Planned Feature
+
+### Overview
+
+Static analysis provides ~70% accuracy in understanding code complexity. Dynamic analysis through runtime tracing can improve this by measuring **actual execution paths**.
+
+**Goal**: Determine how many lines of code are actually executed at runtime, identifying dead code and rarely-used branches.
+
+### Architecture
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                     LynxEye Dynamic Analysis                     │
+├─────────────────────────────────────────────────────────────────┤
+│                                                                  │
+│  Source Code ──► Tree-sitter Parse ──► AST Instrumentation      │
+│                                              │                   │
+│                                              ▼                   │
+│                                    Instrumented Code             │
+│                                              │                   │
+│                                              ▼                   │
+│                          Runtime Execution (Node.js/rustc/etc)   │
+│                                              │                   │
+│                                              ▼                   │
+│                                    Trace Data Collection         │
+│                                              │                   │
+│                                              ▼                   │
+│                              Analysis Report (LiveRate, etc)     │
+│                                                                  │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+### Instrumentation Strategy
+
+#### JavaScript/TypeScript Instrumentation
+
+**Original Code**:
+```javascript
+function calculate(x, y) {
+  if (x > 0) {
+    return x + y;
+  }
+  return y;
+}
+```
+
+**Instrumented Code**:
+```javascript
+const __lynx = require('./__lynx_runtime');
+function calculate(x, y) {
+  __lynx.hit('file.js', 2);
+  if (x > 0) {
+    __lynx.hit('file.js', 3);
+    return x + y;
+  }
+  __lynx.hit('file.js', 5);
+  return y;
+}
+```
+
+#### Instrumentation Rules
+
+| Code Pattern | Instrumentation Approach |
+|--------------|-------------------------|
+| Statement | Insert `__lynx.hit()` before each statement |
+| Single-line if | `if (x) return y;` → `if (x) { __lynx.hit(); return y; }` |
+| Arrow function | `x => x+1` → `x => { __lynx.hit(); return x+1; }` |
+| Ternary expression | Track condition evaluation only |
+| Block statement | Insert at start of block |
+
+#### Runtime Collector (`__lynx_runtime.js`)
+
+```javascript
+const hits = new Map();
+
+module.exports = {
+  hit(file, line) {
+    const key = `${file}:${line}`;
+    hits.set(key, (hits.get(key) || 0) + 1);
+  },
+  
+  getReport() {
+    return Object.fromEntries(hits);
+  },
+  
+  reset() {
+    hits.clear();
+  }
+};
+
+// Output report on process exit
+process.on('exit', () => {
+  const report = module.exports.getReport();
+  require('fs').writeFileSync(
+    '__lynx_trace.json',
+    JSON.stringify(report, null, 2)
+  );
+});
+```
+
+### New Metrics
+
+#### Live Rate (Execution Coverage)
+
+**Definition**: Percentage of code lines that were actually executed during runtime.
+
+**Formula**:
+```
+LiveRate = (Executed Lines / Total NLOC) × 100%
+```
+
+**Interpretation**:
+- **90-100%**: Most code is actively used ✅
+- **70-90%**: Some unused branches (normal for error handling)
+- **50-70%**: Significant dead code ⚠️
+- **< 50%**: Major dead code problem ❌
+
+#### Execution Frequency
+
+**Definition**: How many times each line was executed.
+
+**Use Cases**:
+- Identify hot paths (frequently executed code)
+- Find cold paths (rarely executed, potential dead code)
+- Performance optimization targets
+
+### CLI Interface
+
+```bash
+# Static analysis only (current behavior)
+lynx_eye src/
+
+# Dynamic analysis with entry point
+lynx_eye --trace src/ --entry main.js
+
+# Dynamic analysis with test command
+lynx_eye --trace src/ --test "npm test"
+
+# Dynamic analysis with custom Node.js path
+lynx_eye --trace src/ --entry main.js --node /usr/local/bin/node
+```
+
+### Output Format (with Dynamic Analysis)
+
+```
++------+-----+-------+-------+-------+----------+----------------+------+
+| NLOC | CCN | Token | Param | Score | LiveRate | Function       | File |
++========================================================================+
+| 100  | 8   | 450   | 3     | 52.3  | 85%      | processOrder   | a.js |
+| 50   | 3   | 200   | 1     | 28.1  | 100%     | calculateTax   | b.js |
+| 30   | 5   | 150   | 2     | 35.0  | 60%      | legacyHandler  | c.js |
++------+-----+-------+-------+-------+----------+----------------+------+
+
+Dead Code Report:
+  legacyHandler (c.js:45-75)
+    - Lines 50-60: Never executed (error handling branch)
+    - Lines 70-75: Never executed (deprecated logic)
+```
+
+### Implementation Phases
+
+#### Phase 1: JavaScript Instrumentation (MVP)
+- [ ] Parse JS with tree-sitter
+- [ ] Generate instrumented code with `__lynx.hit()` calls
+- [ ] Create `__lynx_runtime.js` collector
+- [ ] Execute with Node.js and collect trace data
+- [ ] Calculate LiveRate per function
+- [ ] Output combined static + dynamic report
+
+#### Phase 2: TypeScript Support
+- [ ] Handle TypeScript-specific syntax
+- [ ] Option 1: Instrument .ts directly, run with ts-node
+- [ ] Option 2: Compile to JS first, then instrument
+
+#### Phase 3: Multi-language Extension
+- [ ] Abstract instrumentation interface (`trait Instrumenter`)
+- [ ] Rust instrumentation (proc macros or source rewriting)
+- [ ] Other languages as needed
+
+### Technical Challenges & Solutions
+
+| Challenge | Solution |
+|-----------|----------|
+| Preserving source maps | Track original line numbers during instrumentation |
+| Import/require paths | Keep relative paths unchanged, inject runtime at execution |
+| Async code | `__lynx.hit()` is synchronous, doesn't affect async flow |
+| Large codebases | Instrument only target files, not node_modules |
+| TypeScript types | Strip types or use ts-node for execution |
+| Expression statements | Wrap in blocks: `x && y` → `((__lynx.hit(), x) && y)` |
+
+### File Structure (Planned)
+
+```
+src/
+├── analysis.rs          # Static analysis (existing)
+├── parser.rs            # Tree-sitter parsing (existing)
+├── languages/           # Language configs (existing)
+├── trace/               # Dynamic analysis (new)
+│   ├── mod.rs           # Trace module entry
+│   ├── instrumenter.rs  # AST instrumentation logic
+│   ├── runtime/         # Runtime collectors
+│   │   ├── js_runtime.js
+│   │   └── ts_runtime.js
+│   ├── executor.rs      # Code execution handler
+│   └── reporter.rs      # Trace data analysis
+└── main.rs              # CLI with --trace flag
+```
+
+### Prerequisites for Users
+
+Dynamic analysis requires the target language runtime to be installed:
+
+| Language | Requirement |
+|----------|-------------|
+| JavaScript | Node.js (v14+) |
+| TypeScript | Node.js + ts-node or tsc |
+| Rust | rustc + cargo |
+
+LynxEye will detect and guide users to install missing dependencies.
