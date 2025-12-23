@@ -411,23 +411,128 @@ Dead Code Report:
 
 ### Implementation Phases
 
-#### Phase 1: JavaScript Instrumentation (MVP)
-- [ ] Parse JS with tree-sitter
-- [ ] Generate instrumented code with `__lynx.hit()` calls
-- [ ] Create `__lynx_runtime.js` collector
-- [ ] Execute with Node.js and collect trace data
-- [ ] Calculate LiveRate per function
-- [ ] Output combined static + dynamic report
+#### Phase 1: JavaScript Instrumentation (MVP) ✅ Completed
+- [x] Parse JS with tree-sitter
+- [x] Generate instrumented code with `__lynx.hit()` calls
+- [x] Create `__lynx_runtime.js` collector
+- [x] Execute with Node.js and collect trace data
+- [x] Calculate LiveRate per function
+- [x] Output combined static + dynamic report
+- [x] Multi-file support (cross-file require/import tracking)
 
-#### Phase 2: TypeScript Support
-- [ ] Handle TypeScript-specific syntax
-- [ ] Option 1: Instrument .ts directly, run with ts-node
-- [ ] Option 2: Compile to JS first, then instrument
+#### Phase 2: TypeScript Support ✅ Completed
+- [x] Reuse JS instrumentation logic (TS is superset of JS)
+- [x] Detect ts-node/tsx for execution
+- [x] Handle TypeScript-specific syntax in instrumentation
+- [x] Test with .ts and .tsx files
 
 #### Phase 3: Multi-language Extension
-- [ ] Abstract instrumentation interface (`trait Instrumenter`)
+- [ ] Abstract instrumentation interface (`trait Instrumenter`) - will do when adding Rust
 - [ ] Rust instrumentation (proc macros or source rewriting)
 - [ ] Other languages as needed
+
+### TypeScript Dynamic Analysis (Phase 2 Details)
+
+#### Approach: Direct TS Instrumentation + ts-node Execution
+
+**Why this approach**:
+1. Line numbers stay consistent with source .ts files
+2. No intermediate compilation step needed
+3. `__lynx.hit()` is pure JS - valid in TypeScript without type annotations
+4. tree-sitter-typescript already handles TS parsing
+
+**Instrumentation Example**:
+
+```typescript
+// Original TypeScript
+interface User {
+  name: string;
+  age: number;
+}
+
+function greet(user: User): string {
+  if (user.age > 18) {
+    return `Hello, ${user.name}!`;
+  }
+  return `Hi, ${user.name}!`;
+}
+```
+
+```typescript
+// Instrumented TypeScript (still valid TS)
+const __lynx = require('./__lynx_runtime.js');
+
+interface User {
+  name: string;
+  age: number;
+}
+
+function greet(user: User): string {
+  __lynx.hit('file.ts', 8);
+  if (user.age > 18) {
+    __lynx.hit('file.ts', 9);
+    return `Hello, ${user.name}!`;
+  }
+  __lynx.hit('file.ts', 11);
+  return `Hi, ${user.name}!`;
+}
+```
+
+**Key Points**:
+- `interface`, `type`, and type annotations are NOT instrumented (they don't execute)
+- Only executable statements get `__lynx.hit()` calls
+- The instrumented code is still valid TypeScript
+
+#### Execution Strategy
+
+```bash
+# Priority order for TS execution:
+1. tsx (fastest, recommended)
+2. ts-node
+3. npx ts-node (fallback)
+```
+
+**Detection Logic**:
+```rust
+fn find_ts_executor() -> Result<String, String> {
+    // Try tsx first (faster)
+    if command_exists("tsx") {
+        return Ok("tsx".to_string());
+    }
+    // Try ts-node
+    if command_exists("ts-node") {
+        return Ok("ts-node".to_string());
+    }
+    // Try npx ts-node
+    if command_exists("npx") {
+        return Ok("npx ts-node".to_string());
+    }
+    Err("TypeScript executor not found. Install tsx or ts-node.")
+}
+```
+
+#### TS-Specific Considerations
+
+| TS Feature | Instrumentation Behavior |
+|------------|-------------------------|
+| `interface` | Skip (no runtime code) |
+| `type` alias | Skip (no runtime code) |
+| Type annotations | Preserve as-is |
+| `enum` | Instrument value assignments |
+| `namespace` | Instrument inner statements |
+| Decorators | Instrument decorated functions |
+| Generic functions | Treat like regular functions |
+
+#### File Detection
+
+```rust
+fn is_typescript_file(path: &Path) -> bool {
+    matches!(
+        path.extension().and_then(|e| e.to_str()),
+        Some("ts" | "tsx" | "mts" | "cts")
+    )
+}
+```
 
 ### Technical Challenges & Solutions
 
@@ -437,35 +542,39 @@ Dead Code Report:
 | Import/require paths | Keep relative paths unchanged, inject runtime at execution |
 | Async code | `__lynx.hit()` is synchronous, doesn't affect async flow |
 | Large codebases | Instrument only target files, not node_modules |
-| TypeScript types | Strip types or use ts-node for execution |
+| TypeScript types | Types are not instrumented (no runtime effect) |
 | Expression statements | Wrap in blocks: `x && y` → `((__lynx.hit(), x) && y)` |
+| TS execution | Auto-detect tsx/ts-node, guide user to install if missing |
 
-### File Structure (Planned)
+### File Structure
 
 ```
 src/
-├── analysis.rs          # Static analysis (existing)
-├── parser.rs            # Tree-sitter parsing (existing)
-├── languages/           # Language configs (existing)
-├── trace/               # Dynamic analysis (new)
-│   ├── mod.rs           # Trace module entry
-│   ├── instrumenter.rs  # AST instrumentation logic
-│   ├── runtime/         # Runtime collectors
-│   │   ├── js_runtime.js
-│   │   └── ts_runtime.js
-│   ├── executor.rs      # Code execution handler
-│   └── reporter.rs      # Trace data analysis
-└── main.rs              # CLI with --trace flag
+├── analysis.rs          # Static analysis
+├── parser.rs            # Tree-sitter parsing
+├── languages/           # Language configs
+│   ├── mod.rs
+│   ├── javascript.rs
+│   └── rust.rs
+├── trace/               # Dynamic analysis
+│   ├── mod.rs           # TraceData, FunctionTraceInfo
+│   ├── instrumenter.rs  # JS/TS instrumentation
+│   ├── executor.rs      # Node.js/ts-node execution
+│   ├── reporter.rs      # Report generation
+│   └── runtime/
+│       └── js_runtime.js  # Runtime collector (works for both JS and TS)
+├── lib.rs
+└── main.rs
 ```
 
 ### Prerequisites for Users
 
-Dynamic analysis requires the target language runtime to be installed:
+Dynamic analysis requires the target language runtime:
 
-| Language | Requirement |
-|----------|-------------|
-| JavaScript | Node.js (v14+) |
-| TypeScript | Node.js + ts-node or tsc |
-| Rust | rustc + cargo |
+| Language | Requirement | Recommended |
+|----------|-------------|-------------|
+| JavaScript | Node.js (v14+) | - |
+| TypeScript | Node.js + tsx or ts-node | `npm i -g tsx` |
+| Rust | rustc + cargo | 🔜 Planned |
 
 LynxEye will detect and guide users to install missing dependencies.
