@@ -125,6 +125,7 @@ impl JsInstrumenter {
             | "if_statement"
             | "for_statement"
             | "for_in_statement"
+            | "for_of_statement" // ES6 for-of loop
             | "while_statement"
             | "do_statement"
             | "switch_statement"
