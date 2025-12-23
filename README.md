@@ -3,17 +3,22 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Rust](https://img.shields.io/badge/rust-2024-orange.svg)](https://www.rust-lang.org)
 
-Lynx Eye is a code analysis tool similar to Lizard, built with Rust and tree-sitter. It analyzes code metrics for JavaScript and TypeScript, focusing on function-level static analysis to help identify complex or oversized functions that may need refactoring.
+Lynx Eye is a code analysis tool similar to Lizard, built with Rust and tree-sitter. It analyzes code metrics for JavaScript, TypeScript, and Rust, focusing on function-level static analysis to help identify complex or oversized functions that may need refactoring.
 
 ## Features
 
-- **Multi-language Support**: Analyzes JavaScript and TypeScript code
+- **Multi-language Support**: Analyzes JavaScript, TypeScript, and Rust code
 - **Function-level Analysis**: Extracts detailed metrics for each function
-- **Code Complexity Metrics**:
+- **Static Analysis Metrics**:
   - NLOC (Non-commenting Lines of Code)
   - CCN (Cyclomatic Complexity Number)
   - Token count
   - Parameter count
+  - Complexity Score (0-100)
+- **Dynamic Analysis** (JavaScript only):
+  - Runtime tracing with `--trace` mode
+  - LiveRate (percentage of code actually executed)
+  - Dead code detection
 - **Configurable Thresholds**: Set custom limits for complexity warnings
 - **Fast Performance**: Built with Rust for efficient processing
 
@@ -23,6 +28,7 @@ Lynx Eye is a code analysis tool similar to Lizard, built with Rust and tree-sit
 
 - Rust (edition 2024 or later)
 - Cargo
+- Node.js v14+ (required for dynamic analysis)
 
 ### Build from Source
 
@@ -34,13 +40,13 @@ cargo build --release
 
 The release binary will be available at `target/release/lynx_eye`.
 
-## Usage
-
-### Install
+### Install from crates.io
 
 ```bash
 cargo install lynx_eye
 ```
+
+## Usage
 
 ### Command Line Options
 
@@ -52,14 +58,16 @@ lynx_eye --help
 lynx_eye --version
 ```
 
-### Input Options
+### Static Analysis (Default)
+
+#### Input Options
 
 ```bash
 # Analyze a single file
 lynx_eye demo/test.js
 
 # Analyze multiple files
-lynx_eye demo/test.js demo/test.ts src/analysis.rs
+lynx_eye demo/test.js demo/test.ts src/lib.rs
 
 # Analyze an entire directory (non-recursive)
 lynx_eye demo/
@@ -69,9 +77,9 @@ lynx_eye --recursive demo/
 lynx_eye -r src/
 ```
 
-### Output Formats
+#### Output Formats
 
-#### Table Format (Default)
+**Table Format (Default)**
 
 ```bash
 lynx_eye demo/test.js
@@ -79,58 +87,29 @@ lynx_eye demo/test.js
 
 Output:
 
-```bash
+```
 +------+-----+-------+-------+-------+----------------+------+---------+
 | NLOC | CCN | Token | Param | Score | Function       | Line | File    |
 +======================================================================+
 | 7    | 2   | 30    | 1     | 24.4  | calculateTotal | 1    | test.js |
-|------+-----+-------+-------+-------+----------------+------+---------+
-| 3    | 1   | 13    | 2     | 17.2  | anonymous      | 9    | test.js |
-|------+-----+-------+-------+-------+----------------+------+---------+
+|------+-----+-------+-------+-------+----------------+------+---------|
 | 3    | 1   | 13    | 2     | 17.2  | add            | 14   | test.js |
 +------+-----+-------+-------+-------+----------------+------+---------+
 ```
 
-#### JSON Format
+**JSON Format**
 
 ```bash
 lynx_eye --format json demo/test.js
 ```
 
-Output:
-
-```json
-[
-  {
-    "ccn": 2,
-    "complexity_score": 24.4,
-    "file": "test.js",
-    "name": "calculateTotal",
-    "nloc": 7,
-    "parameter_count": 1,
-    "start_line": 1,
-    "token_count": 30
-  }
-]
-```
-
-#### CSV Format
+**CSV Format**
 
 ```bash
 lynx_eye --format csv demo/test.js
 ```
 
-Output:
-
-```csv
-NLOC,CCN,Token,Param,Score,Function,Line,File
-7,2,30,1,24.4,calculateTotal,1,test.js
-3,1,13,2,17.2,anonymous,9,test.js
-```
-
-### Filtering Functions
-
-Filter functions based on complexity metrics:
+#### Filtering Functions
 
 ```bash
 # Show only functions with complexity score >= 40
@@ -140,7 +119,7 @@ lynx_eye --min-score 40 demo/
 lynx_eye --min-ccn 10 demo/
 
 # Show only large functions (NLOC >= 20)
-lynx-eye --min-nloc 20 demo/
+lynx_eye --min-nloc 20 demo/
 
 # Show functions with many parameters (>= 5)
 lynx_eye --min-params 5 demo/
@@ -149,9 +128,7 @@ lynx_eye --min-params 5 demo/
 lynx_eye --min-score 50 --min-ccn 5 --min-nloc 20 demo/
 ```
 
-### Output to File
-
-Save analysis results to a file:
+#### Output to File
 
 ```bash
 # Save JSON output
@@ -159,190 +136,151 @@ lynx_eye --format json --output analysis.json demo/
 
 # Save CSV output
 lynx_eye --format csv --output analysis.csv demo/
-
-# Save table output
-lynx_eye --output analysis.txt demo/
 ```
+
+### Dynamic Analysis (JavaScript)
+
+Dynamic analysis traces code execution at runtime to measure which lines are actually executed.
+
+#### Prerequisites
+
+- Node.js v14+ must be installed
+
+#### Basic Usage
+
+```bash
+# Analyze with entry point
+lynx_eye --trace src/ --entry main.js
+
+# Analyze with test command
+lynx_eye --trace src/ --test-cmd "npm test"
+
+# Analyze single file
+lynx_eye --trace demo/trace_test.js --entry trace_test.js
+```
+
+#### Output with LiveRate
+
+```
++------+-----+-------+-------+-------+----------+----------------+------+---------------+
+| NLOC | CCN | Token | Param | Score | LiveRate | Function       | Line | File          |
++=======================================================================================+
+| 3    | 1   | 14    | 2     | 18.0  | 100%     | add            | 3    | trace_test.js |
+|------+-----+-------+-------+-------+----------+----------------+------+---------------|
+| 10   | 3   | 64    | 3     | 36.0  | 60%      | calculate      | 11   | trace_test.js |
+|------+-----+-------+-------+-------+----------+----------------+------+---------------|
+| 4    | 1   | 19    | 0     | 19.2  | 0%       | unusedFunction | 23   | trace_test.js |
++------+-----+-------+-------+-------+----------+----------------+------+---------------+
+
+Dead Code Report:
+=================
+
+  calculate (trace_test.js:11-21)
+    LiveRate: 60.0% (3/5 lines executed)
+    - Lines 18-19: Never executed
+
+  unusedFunction (trace_test.js:23-27)
+    LiveRate: 0.0% (0/2 lines executed)
+    - Lines 25-26: Never executed
+```
+
+#### Multi-file Analysis
+
+Dynamic analysis supports cross-file tracing:
+
+```bash
+# Analyze entire directory with entry point
+lynx_eye --trace src/ --entry main.js
+```
+
+This will:
+1. Instrument all JS files in `src/`
+2. Execute from `main.js`
+3. Track which functions in imported files are actually called
+
+#### LiveRate Interpretation
+
+| LiveRate | Meaning |
+|----------|---------|
+| 100% | All code in the function was executed |
+| 70-99% | Most code executed, some branches not taken |
+| 50-69% | Significant unused branches |
+| 1-49% | Most code never executed |
+| 0% | Function was never called |
 
 ### File Type Support
 
-Lynx Eye currently supports:
-
-✅ **JavaScript** (`.js` files)
-✅ **TypeScript** (`.ts` files)
-
-Other file types (`.py`, `.html`, `.css`, etc.) are automatically ignored.
+| Language | Extensions | Static Analysis | Dynamic Analysis |
+|----------|------------|-----------------|------------------|
+| JavaScript | `.js`, `.mjs`, `.cjs` | ✅ | ✅ |
+| TypeScript | `.ts`, `.tsx`, `.mts` | ✅ | 🔜 Planned |
+| Rust | `.rs` | ✅ | 🔜 Planned |
 
 ## Metrics Explained
 
 ### NLOC (Non-commenting Lines of Code)
 
-**What it measures**: The number of lines containing actual code, excluding empty lines and comments.
-
-**How it's calculated**:
-
-- Counts lines within function boundaries
-- Excludes empty lines (`line.trim().is_empty()`)
-- Excludes single-line comments starting with `//`
-- Excludes multi-line comment blocks starting with `/*`
-
-**Example**:
+The number of lines containing actual code, excluding empty lines and comments.
 
 ```javascript
-function example(param) {    // NLOC: 0 (comment line)
+function example(param) {    // Not counted (comment)
     let result = param;      // NLOC: 1 ✅
-    // This is a comment    // NLOC: 0 (comment line)
+    // This is a comment     // Not counted
     return result;           // NLOC: 1 ✅
-}                           // NLOC: 1 ✅
+}                            // NLOC: 1 ✅
 // Total NLOC: 3
 ```
 
-**Why it matters**: High NLOC indicates large functions that may be harder to understand and maintain. Functions with NLOC > 20 often need refactoring.
+**Threshold**: Functions with NLOC > 30 are considered large.
 
 ### CCN (Cyclomatic Complexity Number)
 
-**What it measures**: The number of independent paths through the code, representing decision complexity.
-
-**How it's calculated**:
+The number of independent paths through the code.
 
 - Base complexity: 1
-- +1 for each decision point (branch nodes):
-  - `if` statements
-  - `for`, `while`, `do` loops
-  - `switch` cases
-  - Ternary expressions (`condition ? a : b`)
-  - Logical operators (`&&`, `||`)
-  - `catch` clauses
-
-**Example**:
+- +1 for each: `if`, `for`, `while`, `do`, `switch case`, `? :`, `&&`, `||`, `catch`
 
 ```javascript
-function example(value) {        // Base CCN: 1
+function example(value) {        // Base: 1
     if (value > 10) {            // +1 = 2
         return value * 2;
     } else if (value < 5) {      // +1 = 3
         return value / 2;
     }
-    return value + 1;           // Total CCN: 3
+    return value + 1;            // Total CCN: 3
 }
 ```
 
-**Why it matters**: CCN > 10 indicates complex code that's hard to test and maintain. Each additional branch increases testing requirements exponentially.
+**Threshold**: CCN > 15 indicates highly complex code.
 
-### Token Count
+### Complexity Score (0-100)
 
-**What it measures**: The number of smallest syntactic units in the code.
+A composite score combining multiple metrics:
 
-**How it's calculated**: Counts all leaf nodes in the tree-sitter syntax tree.
-
-**Example breakdown**:
-
-```javascript
-function add(a, b) { return a + b; }
-// Tokens: function, add, (, a, ,, b, ), {, return, a, +, b, ;, }
-// Total: 13 tokens
+```
+Score = 0.5 × CCN_norm + 0.3 × NLOC_norm + 0.2 × Density_norm
 ```
 
-**Why it matters**: High token density (Token/NLOC ratio) can indicate complex expressions and potentially hard-to-read code.
+| Score | Interpretation |
+|-------|----------------|
+| 0-30 | Simple function ✅ |
+| 30-60 | Moderate complexity ⚠️ |
+| 60-100 | High complexity ❌ |
 
-### Parameter Count
+### LiveRate (Dynamic Analysis)
 
-**What it measures**: The number of parameters a function accepts.
+Percentage of code lines actually executed during runtime.
 
-**How it's calculated**: Counts function parameters, supporting:
-
-- Regular parameters: `function(a, b)`
-- Optional parameters: `function(a?: number)`
-- Rest parameters: `function(...args)`
-- Default parameters: `function(a = 1)`
-
-**Example**:
-
-```javascript
-function example(required, optional = 5, ...rest) { }
-// Parameter count: 3 (required, optional, rest)
+```
+LiveRate = (Executed Lines / Instrumented Lines) × 100%
 ```
 
-**Why it matters**: Functions with many parameters (>3-4) are often doing too much and may benefit from parameter objects or refactoring.
-
-### Line Number
-
-**What it measures**: The starting line number of the function in the source file.
-
-**Why it matters**: Helps locate functions in the codebase for review and debugging.
-
-### Function Name
-
-**What it measures**: The identifier of the function. Shows as "anonymous" for unnamed functions.
-
-**Why it matters**: Identifies specific functions that may need attention or refactoring.
-
-### Complexity Score
-
-**What it measures**: A composite score (0-100) that combines NLOC, CCN, and code density into a single complexity metric.
-
-**How it's calculated**:
-
-```javascript
-Score = 0.5·CCN_norm + 0.3·NLOC_norm + 0.2·Density_norm
-```
-
-Where:
-
-- CCN_norm = min(CCN / 15, 1.0) - Normalized cyclomatic complexity (15 = threshold)
-- NLOC_norm = min(NLOC / 30, 1.0) - Normalized lines of code (30 = threshold)
-- Density_norm = min((Token/NLOC) / 8, 1.0) - Normalized token density (8 = high density threshold)
-
-**Example breakdown**:
-
-```javascript
-function simple(x) {           // CCN=1, NLOC=2, Token=8, Density=4.0
-    return x + 1;             // Score: 15.3 (Low complexity)
-}
-
-function complex(data, options) {  // CCN=4, NLOC=15, Token=75, Density=5.0
-    if (!data) return null;        // Score: 48.1 (Moderate complexity)
-
-    for (let i = 0; i < data.length; i++) {
-        if (options.validate && !isValid(data[i])) {
-            throw new Error(`Invalid item at ${i}`);
-        }
-        data[i] = transform(data[i], options.config);
-    }
-    return data;
-}
-```
-
-**Why it matters**:
-
-- **Score < 30**: Simple functions, easy to understand and maintain
-- **Score 30-60**: Moderate complexity, may need review
-- **Score > 60**: Highly complex functions, strong candidates for refactoring
-
-The score prioritizes cyclomatic complexity (50% weight) as the most important factor, followed by code size (30%) and code density (20%). This provides a balanced view that identifies genuinely complex code rather than just large functions.
-
-### Example
-
-```bash
-$ cargo run demo/test.js
-+------+-----+-------+-------+-------+----------------+------+---------+
-| NLOC | CCN | Token | Param | Score | Function       | Line | File    |
-+======================================================================+
-| 7    | 2   | 30    | 1     | 24.4  | calculateTotal | 1    | test.js |
-|------+-----+-------+-------+-------+----------------+------+---------+
-| 3    | 1   | 13    | 2     | 17.2  | anonymous      | 9    | test.js |
-|------+-----+-------+-------+-------+----------------+------+---------+
-| 3    | 1   | 13    | 2     | 17.2  | add            | 14   | test.js |
-|------+-----+-------+-------+-------+----------------+------+---------+
-| 3    | 1   | 13    | 2     | 17.2  | subtract       | 18   | test.js |
-+------+-----+-------+-------+-------+----------------+------+---------+
-```
-
-This output shows:
-
-- `calculateTotal` (lines 1-7): NLOC=7, CCN=2 (contains a for loop), 30 tokens, 1 parameter, Score=24.4 (low complexity)
-- `calculateTax` (lines 9-11): NLOC=3, CCN=1 (simple function), 13 tokens, 2 parameters, Score=17.2 (very low complexity)
-- `add` and `subtract` (lines 14-21): NLOC=3, CCN=1 (simple methods), 13 tokens, 2 parameters each, Score=17.2 (very low complexity)
+| LiveRate | Interpretation |
+|----------|----------------|
+| 90-100% | Most code is actively used ✅ |
+| 70-90% | Some unused branches (normal) |
+| 50-70% | Significant dead code ⚠️ |
+| < 50% | Major dead code problem ❌ |
 
 ## Development
 
@@ -389,29 +327,38 @@ cargo clean
 
 Lynx Eye uses tree-sitter to parse source code into a Concrete Syntax Tree (CST), then:
 
-1. **Tree Traversal**: Identifies function nodes (function declarations, arrow functions, method definitions, etc.)
-2. **Metadata Extraction**: Captures function name, start/end lines, and parameters
-3. **NLOC Calculation**: Counts non-empty, non-comment lines within function boundaries
-4. **CCN Calculation**: Counts branch nodes (if statements, loops, ternary expressions, etc.)
+1. **Static Analysis**:
+   - Tree traversal to identify function nodes
+   - Metadata extraction (name, lines, parameters)
+   - NLOC, CCN, token count calculation
+   - Complexity score computation
 
-### Supported Function Types
+2. **Dynamic Analysis** (JS only):
+   - Source code instrumentation with `__lynx.hit()` calls
+   - Runtime execution via Node.js
+   - Trace data collection
+   - LiveRate calculation per function
 
-- `function_declaration` - `function foo() {}`
-- `function_expression` - `const foo = function() {}`
-- `arrow_function` - `const foo = () => {}`
-- `method_definition` - Class methods, getters, setters
-- `generator_function_declaration` - `function* foo() {}`
+### Project Structure
 
-### Complexity Nodes
-
-The tool counts the following branch nodes for CCN calculation:
-
-- `if_statement`, `for_statement`, `for_in_statement`
-- `while_statement`, `do_statement`
-- `switch_case` (each case)
-- `ternary_expression` / `conditional_expression`
-- `catch_clause`
-- `&&` and `||` binary expressions
+```
+src/
+├── analysis.rs      # Static analysis logic
+├── parser.rs        # Tree-sitter parsing
+├── languages/       # Language-specific configs
+│   ├── mod.rs
+│   ├── javascript.rs
+│   └── rust.rs
+├── trace/           # Dynamic analysis
+│   ├── mod.rs
+│   ├── instrumenter.rs
+│   ├── executor.rs
+│   ├── reporter.rs
+│   └── runtime/
+│       └── js_runtime.js
+├── lib.rs
+└── main.rs
+```
 
 ## License
 
@@ -419,11 +366,7 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 
 ## Contributing
 
-Contributions are welcome! Please feel free to submit a Pull Request. For major changes, please open an issue first to discuss what you would like to change.
-
-### Compatibility Requirements
-
-Please ensure changes maintain compatibility with Rust 1.70.0+. See [COMPATIBILITY.md](COMPATIBILITY.md) for detailed compatibility notes and upgrade guidelines.
+Contributions are welcome! Please feel free to submit a Pull Request.
 
 ## Acknowledgments
 
