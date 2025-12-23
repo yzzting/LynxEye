@@ -211,6 +211,7 @@ fn run_dynamic_analysis(cli: &Cli) {
     if cli.entry.is_none() && cli.test_cmd.is_none() {
         eprintln!("Error: Dynamic analysis requires --entry or --test-cmd");
         eprintln!("  Example: lynx_eye --trace src/ --entry main.js");
+        eprintln!("  Example: lynx_eye --trace src/ --entry main.ts");
         eprintln!("  Example: lynx_eye --trace src/ --test-cmd \"npm test\"");
         process::exit(1);
     }
@@ -224,38 +225,69 @@ fn run_dynamic_analysis(cli: &Cli) {
         }
     };
 
+    // Check if entry file is TypeScript
+    let entry_is_ts = cli.entry.as_ref().is_some_and(|e| is_ts_file(e));
+
+    // If entry is TypeScript, check for TS executor
+    if entry_is_ts && !executor.has_ts_support() {
+        eprintln!("Error: TypeScript executor not found.");
+        eprintln!("Please install tsx (recommended) or ts-node:");
+        eprintln!("  npm install -g tsx");
+        eprintln!("  # or");
+        eprintln!("  npm install -g ts-node typescript");
+        process::exit(1);
+    }
+
+    if entry_is_ts {
+        println!(
+            "📘 TypeScript mode (using {})",
+            executor.ts_executor_name().unwrap_or("unknown")
+        );
+    }
+
     // Setup runtime
     if let Err(e) = executor.setup_runtime() {
         eprintln!("Error setting up runtime: {}", e);
         process::exit(1);
     }
 
-    // Collect JS files
+    // Collect JS/TS files
     let mut files_to_analyze: Vec<(PathBuf, PathBuf)> = Vec::new();
     for path in &cli.files {
         if path.is_file() {
-            if is_js_file(path) {
+            if is_js_or_ts_file(path) {
                 let base = path.parent().unwrap_or(Path::new(".")).to_path_buf();
                 files_to_analyze.push((path.clone(), base));
             }
         } else if path.is_dir() {
             let base = path.clone();
             if cli.recursive {
-                collect_js_files_recursive(path, &base, &mut files_to_analyze);
+                collect_js_ts_files_recursive(path, &base, &mut files_to_analyze);
             } else {
-                collect_js_files(path, &base, &mut files_to_analyze);
+                collect_js_ts_files(path, &base, &mut files_to_analyze);
             }
         }
     }
 
     if files_to_analyze.is_empty() {
-        eprintln!("No JavaScript files found to analyze.");
+        eprintln!("No JavaScript/TypeScript files found to analyze.");
         process::exit(1);
     }
 
+    // Count JS and TS files
+    let js_count = files_to_analyze
+        .iter()
+        .filter(|(p, _)| is_js_file(p))
+        .count();
+    let ts_count = files_to_analyze
+        .iter()
+        .filter(|(p, _)| is_ts_file(p))
+        .count();
     println!(
-        "📁 Found {} JavaScript file(s) to instrument",
-        files_to_analyze.len()
+        "📁 Found {} file(s) to instrument ({} JS, {} TS)",
+        files_to_analyze.len(),
+        js_count,
+        ts_count
     );
 
     // Instrument files and collect instrumentation info
@@ -284,8 +316,16 @@ fn run_dynamic_analysis(cli: &Cli) {
             .to_string_lossy()
             .to_string();
 
+        // Determine language based on file extension
+        let is_ts = is_ts_file(file_path);
+        let language = if is_ts {
+            Language::TypeScript
+        } else {
+            Language::JavaScript
+        };
+
         // Parse and instrument
-        let tree = match parser.parse(&code, Language::JavaScript) {
+        let tree = match parser.parse(&code, language) {
             Ok(t) => t,
             Err(e) => {
                 eprintln!("Error parsing {}: {}", file_path.display(), e);
@@ -293,6 +333,8 @@ fn run_dynamic_analysis(cli: &Cli) {
             }
         };
 
+        // Set TypeScript mode for instrumenter
+        instrumenter.set_typescript(is_ts);
         let instrument_result = instrumenter.instrument(&code, &tree, &display_path);
 
         // Store instrumented lines for this file
@@ -314,9 +356,11 @@ fn run_dynamic_analysis(cli: &Cli) {
             }
         }
 
+        let file_type = if is_ts { "TS" } else { "JS" };
         println!(
-            "  ✓ Instrumented: {} ({} traceable lines)",
+            "  ✓ Instrumented: {} [{}] ({} traceable lines)",
             display_path,
+            file_type,
             instrument_result.instrumented_lines.len()
         );
     }
@@ -328,7 +372,14 @@ fn run_dynamic_analysis(cli: &Cli) {
         let entry_name = entry.file_name().unwrap().to_string_lossy().to_string();
         let entry_path = executor.temp_dir().join(&entry_name);
 
-        match executor.execute(&entry_path) {
+        // Use appropriate executor based on file type
+        let result = if entry_is_ts {
+            executor.execute_typescript(&entry_path)
+        } else {
+            executor.execute(&entry_path)
+        };
+
+        match result {
             Ok(data) => data,
             Err(e) => {
                 eprintln!("Error executing code: {}", e);
@@ -432,27 +483,37 @@ fn is_js_file(path: &Path) -> bool {
         .is_some_and(|ext_str| matches!(ext_str, "js" | "mjs" | "cjs"))
 }
 
-fn collect_js_files(dir: &Path, base: &Path, files: &mut Vec<(PathBuf, PathBuf)>) {
+fn is_ts_file(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext_str| matches!(ext_str, "ts" | "tsx" | "mts" | "cts"))
+}
+
+fn is_js_or_ts_file(path: &Path) -> bool {
+    is_js_file(path) || is_ts_file(path)
+}
+
+fn collect_js_ts_files(dir: &Path, base: &Path, files: &mut Vec<(PathBuf, PathBuf)>) {
     if let Ok(entries) = std::fs::read_dir(dir) {
         for entry in entries.flatten() {
             let path = entry.path();
-            if path.is_file() && is_js_file(&path) {
+            if path.is_file() && is_js_or_ts_file(&path) {
                 files.push((path, base.to_path_buf()));
             }
         }
     }
 }
 
-fn collect_js_files_recursive(dir: &Path, base: &Path, files: &mut Vec<(PathBuf, PathBuf)>) {
+fn collect_js_ts_files_recursive(dir: &Path, base: &Path, files: &mut Vec<(PathBuf, PathBuf)>) {
     if let Ok(entries) = std::fs::read_dir(dir) {
         for entry in entries.flatten() {
             let path = entry.path();
-            if path.is_file() && is_js_file(&path) {
+            if path.is_file() && is_js_or_ts_file(&path) {
                 files.push((path, base.to_path_buf()));
             } else if path.is_dir() {
                 // Skip node_modules
                 if path.file_name().is_some_and(|n| n != "node_modules") {
-                    collect_js_files_recursive(&path, base, files);
+                    collect_js_ts_files_recursive(&path, base, files);
                 }
             }
         }

@@ -2,6 +2,9 @@
 //!
 //! This module transforms source code by inserting trace calls
 //! to track which lines are executed at runtime.
+//!
+//! Supports both JavaScript and TypeScript. TypeScript type declarations
+//! (interface, type alias, etc.) are not instrumented as they have no runtime effect.
 
 use std::collections::HashSet;
 use tree_sitter::{Node, Tree};
@@ -15,20 +18,28 @@ pub struct InstrumentResult {
     pub instrumented_lines: HashSet<usize>,
 }
 
-/// Instrumenter for JavaScript code
+/// Instrumenter for JavaScript/TypeScript code
 pub struct JsInstrumenter {
     /// Lines that have been instrumented in the last call
     last_instrumented_lines: HashSet<usize>,
+    /// Whether we're instrumenting TypeScript
+    is_typescript: bool,
 }
 
 impl JsInstrumenter {
     pub fn new() -> Self {
         Self {
             last_instrumented_lines: HashSet::new(),
+            is_typescript: false,
         }
     }
 
-    /// Instrument JavaScript source code
+    /// Set whether we're instrumenting TypeScript
+    pub fn set_typescript(&mut self, is_ts: bool) {
+        self.is_typescript = is_ts;
+    }
+
+    /// Instrument JavaScript/TypeScript source code
     /// Returns the instrumented code with __lynx.hit() calls inserted
     /// and a set of lines that were instrumented
     pub fn instrument(&mut self, source: &str, tree: &Tree, file_name: &str) -> InstrumentResult {
@@ -38,6 +49,7 @@ impl JsInstrumenter {
         let mut result_lines: Vec<String> = Vec::with_capacity(lines.len() + 10);
 
         // Add runtime import at the beginning (use ./ for relative path)
+        // This works for both JS and TS (TS accepts require() calls)
         result_lines.push("const __lynx = require('./__lynx_runtime.js');".to_string());
         result_lines.push(String::new());
 
@@ -111,6 +123,11 @@ impl JsInstrumenter {
 
     /// Determine if a node kind should be instrumented
     fn should_instrument_node(&self, kind: &str) -> bool {
+        // Skip TypeScript-only declarations (no runtime effect)
+        if self.is_typescript_declaration(kind) {
+            return false;
+        }
+
         matches!(
             kind,
             // Statements that execute code
@@ -130,6 +147,21 @@ impl JsInstrumenter {
             | "do_statement"
             | "switch_statement"
             | "try_statement"
+        )
+    }
+
+    /// Check if a node is a TypeScript-only declaration (no runtime code)
+    fn is_typescript_declaration(&self, kind: &str) -> bool {
+        matches!(
+            kind,
+            // Type declarations - no runtime effect
+            "interface_declaration"
+            | "type_alias_declaration"
+            | "ambient_declaration"  // declare ...
+            | "module_declaration"   // declare module / namespace
+            // Import/export type-only
+            | "import_statement"     // Will be handled specially
+            | "export_statement" // Will be handled specially
         )
     }
 
@@ -206,5 +238,42 @@ mod tests {
         );
         // Should track instrumented lines
         assert!(!result.instrumented_lines.is_empty());
+    }
+
+    #[test]
+    fn test_typescript_instrumentation() {
+        let source = r#"interface User {
+  name: string;
+  age: number;
+}
+
+function greet(user: User): string {
+  if (user.age > 18) {
+    return `Hello, ${user.name}!`;
+  }
+  return `Hi, ${user.name}!`;
+}
+"#;
+
+        let mut parser = CodeParser::new();
+        let tree = parser.parse(source, Language::TypeScript).unwrap();
+
+        let mut instrumenter = JsInstrumenter::new();
+        instrumenter.set_typescript(true);
+        let result = instrumenter.instrument(source, &tree, "test.ts");
+
+        // Should have hit calls for executable lines
+        assert!(result.code.contains("__lynx.hit('test.ts'"));
+
+        // Interface should NOT be instrumented (lines 1-4)
+        assert!(!result.instrumented_lines.contains(&1));
+        assert!(!result.instrumented_lines.contains(&2));
+        assert!(!result.instrumented_lines.contains(&3));
+        assert!(!result.instrumented_lines.contains(&4));
+
+        // Function body should be instrumented
+        assert!(result.instrumented_lines.contains(&7)); // if statement
+        assert!(result.instrumented_lines.contains(&8)); // return in if
+        assert!(result.instrumented_lines.contains(&10)); // return after if
     }
 }
