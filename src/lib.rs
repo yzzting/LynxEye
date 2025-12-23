@@ -40,6 +40,7 @@
 pub mod analysis;
 pub mod languages;
 pub mod parser;
+pub mod trace;
 
 // Re-export commonly used types and functions for convenience
 pub use analysis::{
@@ -47,3 +48,4 @@ pub use analysis::{
     is_function_node,
 };
 pub use languages::Language;
+pub use trace::{TraceData, FunctionTraceInfo};

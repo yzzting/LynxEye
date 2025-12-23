@@ -2,7 +2,7 @@ use crate::languages::{Language, LanguageConfig};
 use crate::parser::CodeParser;
 
 /// Function information structure
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct FunctionInfo {
     pub name: Option<String>,
     pub start_line: usize,
